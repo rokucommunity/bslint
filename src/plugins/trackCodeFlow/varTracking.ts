@@ -8,7 +8,8 @@ export enum VarLintError {
     UnsafeIteratorVar = 'LINT1002',
     UnsafeInitialization = 'LINT1003',
     CaseMismatch = 'LINT1004',
-    UnusedVariable = 'LINT1005'
+    UnusedVariable = 'LINT1005',
+    UnusedParameter = 'LINT1006'
 }
 
 enum ValidationKind {
@@ -388,6 +389,19 @@ export function createVarLinter(
                     ...VarTrackingMessages.unusedVariable(local.name),
                     severity: severity.unusedVariable,
                     location: local.location
+                });
+            }
+        });
+
+        args.forEach(arg => {
+            // treat a leading underscore as an intentionally unused parameter
+            if (!arg.isUsed && !arg.name.startsWith('_')) {
+                diagnostics.push({
+                    severity: severity.unusedParameter,
+                    code: VarLintError.UnusedParameter,
+                    message: `Parameter '${arg.name}' is set but value is never used`,
+                    range: arg.range,
+                    file: file
                 });
             }
         });

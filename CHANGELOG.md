@@ -208,6 +208,55 @@ Skipped a few brighterscript releases because there were some bugs we couldn't m
      - Allow negative patterns in diagnostic filters ([brighterscript#1078](https://github.com/rokucommunity/brighterscript/pull/1078))
 
 
+## [0.8.38](https://github.com/rokucommunity/bslint/compare/0.8.37...v0.8.38) - 2025-10-31
+### Changed
+ - upgrade to [brighterscript@0.70.3](https://github.com/rokucommunity/brighterscript/blob/master/CHANGELOG.md#0703---2025-10-31). Notable changes since 0.70.2:
+     - Fix crash when bsc plugin in worker loads another version of bsc ([#1579](https://github.com/rokucommunity/bslint/pull/1579))
+     - Fix recursive const and enum resolution during transpilation ([#1578](https://github.com/rokucommunity/bslint/pull/1578))
+
+
+
+## [0.8.37](https://github.com/rokucommunity/bslint/compare/0.8.36...v0.8.37) - 2025-10-16
+### Changed
+ - Ignore unused parameters if they begin with leading underscore ([#165](https://github.com/rokucommunity/bslint/pull/165))
+
+
+
+## [0.8.36](https://github.com/rokucommunity/bslint/compare/0.8.35...v0.8.36) - 2025-10-10
+### Added
+ - Identify unused function parameters ([#163](https://github.com/rokucommunity/bslint/pull/163))
+### Changed
+ - upgrade to [brighterscript@0.70.2](https://github.com/rokucommunity/brighterscript/blob/master/CHANGELOG.md#0702---2025-10-10). Notable changes since 0.70.1:
+     - Add manual entries for roUtils and roRenderThreadQueue ([#1574](https://github.com/rokucommunity/bslint/pull/1574))
+     - Roku sdk updates ([#1573](https://github.com/rokucommunity/bslint/pull/1573))
+
+
+
+## [0.8.35](https://github.com/rokucommunity/bslint/compare/0.8.34...v0.8.35) - 2025-09-12
+### Changed
+ - upgrade to [brighterscript@0.70.1](https://github.com/rokucommunity/brighterscript/blob/master/CHANGELOG.md#0701---2025-09-11). Notable changes since 0.69.13:
+     - Flag param names that are reserved words ([#1556](https://github.com/rokucommunity/bslint/pull/1556))
+
+
+
+## [0.8.34](https://github.com/rokucommunity/bslint/compare/0.8.33...v0.8.34) - 2025-08-04
+### Changed
+ - upgrade to [brighterscript@0.69.13](https://github.com/rokucommunity/brighterscript/blob/master/CHANGELOG.md#06913---2025-08-04). Notable changes since 0.69.11:
+
+
+
+## [0.8.33](https://github.com/rokucommunity/bslint/compare/0.8.32...v0.8.33) - 2025-07-03
+### Changed
+ - upgrade to [brighterscript@0.69.11](https://github.com/rokucommunity/brighterscript/blob/master/CHANGELOG.md#06911---2025-07-03). Notable changes since 0.69.10:
+
+
+
+## [0.8.32](https://github.com/rokucommunity/bslint/compare/0.8.31...v0.8.32) - 2025-06-03
+### Added
+ - added [brighterscript@0.69.10](https://github.com/rokucommunity/brighterscript) as a dependency instead of a devDependency
+
+
+
 ## [0.8.31](https://github.com/rokucommunity/bslint/compare/0.8.30...v0.8.31) - 2025-05-12
 ### Changed
  - upgrade to [brighterscript@0.69.9](https://github.com/rokucommunity/brighterscript/blob/master/CHANGELOG.md#0699---2025-05-09). Notable changes since 0.69.8:

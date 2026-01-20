@@ -32,7 +32,7 @@
   "homepage": "https://github.com/rokucommunity/bslint",
   "repository": {
     "type": "git",
-    "url": "https://github.com/rokucommunity/bslint.git"
+    "url": "https://github.com/rokucommunity/bslint"
   },
   "dependencies": {
     "brighterscript": "^1.0.0-alpha.49",
