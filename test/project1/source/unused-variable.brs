@@ -135,3 +135,91 @@ function unusedInLoopInsideIf(params as object) as integer
     end if
     return count
 end function
+
+sub flaggedElseReset(lines as object)
+    x = invalid
+    for each line in lines
+        if line = "cue" then
+            x = {}
+        else
+            print x
+            x = invalid
+        end if
+    end for
+end sub
+
+sub flaggedNested(lines as object)
+    x = invalid
+    for each line in lines
+        if line = "cue" then
+            x = {}
+        else
+            if x <> invalid then
+                print x
+                x = invalid
+            end if
+        end if
+    end for
+end sub
+
+sub flaggedNestedInOuterIf(lines as object, ok as boolean)
+    x = invalid
+    if ok then
+        for each line in lines
+            if line = "cue" then
+                x = {}
+            else
+                if x <> invalid then
+                    print x
+                    x = invalid
+                end if
+            end if
+        end for
+    end if
+end sub
+
+sub notFlagged(lines as object)
+    x = invalid
+    for each line in lines
+        if x <> invalid then
+            print x
+            x = invalid
+        end if
+        if line = "cue" then x = {}
+    end for
+end sub
+
+sub stillFlaggedLoopReset()
+    x = 0
+    for i = 0 to 1
+        x = 1
+        print x
+        x = 2
+    end for
+end sub
+
+sub tryCatchReset(lines as object)
+    x = invalid
+    for each line in lines
+        try
+            x = {}
+        catch e
+            print x
+            x = invalid
+        end try
+    end for
+end sub
+
+sub inactiveReadReset(lines as object)
+    x = invalid
+    for each line in lines
+        if line = "cue" then
+            x = {}
+        else
+            #if false
+                print x
+            #end if
+            x = invalid
+        end if
+    end for
+end sub

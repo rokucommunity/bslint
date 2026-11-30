@@ -344,6 +344,23 @@ export function createVarLinter(
         }
     }
 
+    // A read resolves to the nearest local, which may belong to a sibling branch merged onto an if or try/catch block.
+    // Also mark the same-named locals that the read can reach through enclosing if/try blocks, stopping at the first other block.
+    function markEnclosingBranchLocalsUsed(name: string) {
+        const key = name.toLowerCase();
+        const { parent, blocks, stack } = state;
+        const enclosingBlocks = [parent, ...stack.slice(0, -1).reverse().map(statement => blocks.get(statement))];
+        for (const block of enclosingBlocks) {
+            const enclosingLocal = block?.locals?.get(key);
+            if (enclosingLocal) {
+                enclosingLocal.isUsed = true;
+                if (!isIfStatement(block.stat) && !isTryCatchStatement(block.stat)) {
+                    break;
+                }
+            }
+        }
+    }
+
     // `markUsedOnly` is set for code in inactive conditional compilation blocks: reads mark known variables
     // as used, but nothing is reported for them
     function visitExpression(expr: Expression, parent: Expression, curr: StatementInfo, markUsedOnly = false) {
@@ -357,6 +374,7 @@ export function createVarLinter(
                 const usedLocal = findLocal(name);
                 if (usedLocal) {
                     usedLocal.isUsed = true;
+                    markEnclosingBranchLocalsUsed(name);
                 }
                 return;
             }
@@ -372,6 +390,7 @@ export function createVarLinter(
                 return;
             } else {
                 local.isUsed = true;
+                markEnclosingBranchLocalsUsed(name);
                 verifyVarCasing(local, expr.tokens.name);
             }
 
