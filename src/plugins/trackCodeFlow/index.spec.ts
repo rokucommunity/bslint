@@ -143,6 +143,19 @@ describe('trackCodeFlow', () => {
             expect(actual).deep.equal(expected);
         });
 
+        it('does not mark as uninitialised vars when used within nested namespaces', async () => {
+            const diagnostics = await linter.run({
+                ...project1,
+                files: ['source/namespace-functions-nested.bs'],
+                rules: {
+                    'unused-variable': 'error'
+                }
+            });
+            const actual = fmtDiagnostics(diagnostics);
+            const expected = [];
+            expect(actual).deep.equal(expected);
+        });
+
         it('does not mark as uninitialised vars when used in a class within namespace', async () => {
             const diagnostics = await linter.run({
                 ...project1,
