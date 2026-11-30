@@ -1,0 +1,22 @@
+namespace Outer
+    namespace Inner
+        sub caller()
+            Outer.Inner.callee()
+            callee()
+        end sub
+
+        sub callee()
+            print "callee"
+        end sub
+    end namespace
+end namespace
+
+namespace Outer.Dotted
+    sub caller()
+        callee()
+    end sub
+
+    sub callee()
+        print "callee"
+    end sub
+end namespace
