@@ -66,7 +66,8 @@ export enum CodeStyleError {
     ForTerminatorNextExpected = 'missing-next',
     UnsortedImport = 'unsorted-import',
     RedundantScriptImport = 'no-redundant-script-import',
-    MissingComponentExtends = 'missing-component-extends'
+    MissingComponentExtends = 'missing-component-extends',
+    PreferDotAccess = 'prefer-dot-access'
 }
 
 const CS = 'Code style:';
@@ -350,6 +351,18 @@ export const messages = {
         message: `${CS} add 'extends' attribute (components extend 'Group' by default)`,
         location,
         data: insertPosition
+    }),
+    /**
+     * @param location the location of the whole `[...]` part of the expression (replaced by the fix)
+     * @param replacement the dot access text that replaces it (i.e. `.key` or `?.key`)
+     */
+    preferDotAccess: (location: Location, replacement: string, severity: DiagnosticSeverity) => ({
+        severity: severity,
+        code: CodeStyleError.PreferDotAccess,
+        source: 'bslint',
+        message: `${CS} use dot access ('${replacement}') instead of bracket access with a string literal`,
+        location,
+        data: { replacement }
     }),
     redundantCodebehindImport: (location: Location, severity: DiagnosticSeverity) => ({
         severity: severity,
