@@ -46,7 +46,12 @@ import {
     isAAMemberExpression,
     isXmlScope,
     XmlScope,
-    FileReference
+    FileReference,
+    IndexedGetExpression,
+    IndexedSetStatement,
+    isComponentType,
+    Lexer,
+    AllowedProperties
 } from 'brighterscript';
 import { RuleAAComma } from '../..';
 import { addFixAllToEvent, addFixesToEvent } from '../../textEdit';
@@ -158,8 +163,9 @@ export default class CodeStyle implements Plugin {
     validateBrsFile(file: BrsFile) {
         const diagnostics: BsDiagnosticInput[] = [];
         const { severity } = this.lintContext;
-        const { inlineIfStyle, blockIfStyle, conditionStyle, noPrint, sortedImports, noTodo, noStop, aaCommaStyle, eolLast, colorFormat, noRegexDuplicates, forTerminatorStyle } = severity;
+        const { inlineIfStyle, blockIfStyle, conditionStyle, noPrint, sortedImports, noTodo, noStop, aaCommaStyle, eolLast, colorFormat, noRegexDuplicates, forTerminatorStyle, preferDotAccess } = severity;
         const validatePrint = noPrint !== DiagnosticSeverity.Hint;
+        const validatePreferDotAccess = preferDotAccess !== DiagnosticSeverity.Hint;
         const validateSortedImports = sortedImports !== DiagnosticSeverity.Hint;
         const validateTodo = noTodo !== DiagnosticSeverity.Hint;
         const validateNoStop = noStop !== DiagnosticSeverity.Hint;
@@ -315,6 +321,16 @@ export default class CodeStyle implements Plugin {
             ForEachStatement: s => {
                 if (validateForTerminator) {
                     validateForTerminatorToken(s.tokens.endFor, requireForTerminatorNext, diagnostics);
+                }
+            },
+            IndexedGetExpression: e => {
+                if (validatePreferDotAccess) {
+                    this.validatePreferDotAccess(e, false, preferDotAccess, diagnostics);
+                }
+            },
+            IndexedSetStatement: s => {
+                if (validatePreferDotAccess) {
+                    this.validatePreferDotAccess(s, true, preferDotAccess, diagnostics);
                 }
             }
         }), { walkMode: WalkMode.visitAllRecursive });
@@ -718,6 +734,47 @@ export default class CodeStyle implements Plugin {
         }
     }
 
+    /**
+     * Flag `obj["key"]` (and `obj["key"] = value`) when the key could be written as `obj.key`
+     */
+    validatePreferDotAccess(node: IndexedGetExpression | IndexedSetStatement, isSet: boolean, severity: DiagnosticSeverity, diagnostics: BsDiagnosticInput[]) {
+        if (node.indexes?.length !== 1) {
+            return;
+        }
+        const index = node.indexes[0];
+        if (!isLiteralExpression(index) || index.tokens.value?.kind !== TokenKind.StringLiteral) {
+            return;
+        }
+        const key = index.tokens.value.text.slice(1, -1);
+        if (!isValidPropertyName(key)) {
+            return;
+        }
+        // `aa.Foo = 1` stores the key as "foo", but `aa["Foo"] = 1` keeps the case, so only nodes (whose field names
+        // are case insensitive) can safely switch to dot access when setting a key that has uppercase letters
+        if (isSet && key !== key.toLowerCase() && !isComponentType(this.getTypeSafely(node.obj))) {
+            return;
+        }
+        const { questionDot, openingSquare, closingSquare } = node.tokens as IndexedGetExpression['tokens'];
+        const start = questionDot ?? openingSquare;
+        if (!start || !closingSquare) {
+            return;
+        }
+        const location = util.createBoundingLocation(start, closingSquare);
+        if (!location) {
+            return;
+        }
+        const isOptional = !!questionDot || openingSquare?.kind === TokenKind.QuestionLeftSquare;
+        diagnostics.push(messages.preferDotAccess(location, `${isOptional ? '?.' : '.'}${key}`, severity));
+    }
+
+    private getTypeSafely(expression: Expression) {
+        try {
+            return expression?.getType({ flags: SymbolTypeFlag.runtime });
+        } catch {
+            return undefined;
+        }
+    }
+
     private isLoop(node: AstNode) {
         return isForStatement(node) || isForEachStatement(node) || isWhileStatement(node);
     }
@@ -738,6 +795,18 @@ export default class CodeStyle implements Plugin {
 
         return argsStringValue;
     }
+}
+
+/**
+ * Can this string be used as a property name after a `.` (i.e. `node.key`)?
+ */
+function isValidPropertyName(key: string) {
+    // type designators (i.e. `name$`) would change the meaning of the property name
+    if (!key || /[$%!#&]$/.test(key)) {
+        return false;
+    }
+    const tokens = Lexer.scan(key).tokens.filter(x => x.kind !== TokenKind.Eof);
+    return tokens.length === 1 && tokens[0].text === key && (tokens[0].kind === TokenKind.Identifier || AllowedProperties.has(tokens[0].kind));
 }
 
 function validateForTerminatorToken(
