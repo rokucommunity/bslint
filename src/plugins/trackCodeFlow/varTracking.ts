@@ -1,4 +1,4 @@
-import { BscFile, FunctionExpression, BsDiagnosticInput, Identifier, Locatable, isForStatement, isForEachStatement, isIfStatement, isAssignmentStatement, isNamespaceStatement, NamespaceStatement, Expression, isVariableExpression, isBinaryExpression, TokenKind, Scope, CallableContainerMap, DiagnosticSeverity, isLiteralInvalid, isWhileStatement, isCatchStatement, isLabelStatement, isGotoStatement, ParseMode, util, isMethodStatement, isTryCatchStatement, isConditionalCompileStatement, VariableExpression, isBrsFile, isAliasStatement, AliasStatement, WalkMode } from 'brighterscript';
+import { BscFile, FunctionExpression, BsDiagnosticInput, Identifier, Locatable, isForStatement, isForEachStatement, isIfStatement, isAssignmentStatement, isNamespaceStatement, NamespaceStatement, Expression, isVariableExpression, isBinaryExpression, TokenKind, Scope, CallableContainerMap, DiagnosticSeverity, isLiteralInvalid, isWhileStatement, isCatchStatement, isLabelStatement, isGotoStatement, ParseMode, util, isMethodStatement, isTryCatchStatement, isConditionalCompileStatement, VariableExpression, isBrsFile, SymbolTypeFlag } from 'brighterscript';
 import { LintState, StatementInfo, NarrowingInfo, VarInfo, VarRestriction } from '.';
 import { PluginContext } from '../../util';
 
@@ -525,10 +525,9 @@ function deferredVarLinter(
     deferred: ValidationInfo[],
     diagnostics: BsDiagnosticInput[]
 ) {
-    const fileAliases = getFileAliasNames(file);
     deferred.forEach(({ kind, name, locatable, namespace }) => {
         const key = name?.toLowerCase();
-        let hasCallable = key ? callables.has(key) || toplevel.has(key) || fileAliases.has(key) : false;
+        let hasCallable = key ? callables.has(key) || toplevel.has(key) || isFileAlias(file, key) : false;
         if (key && !hasCallable && namespace) {
             // check if this could be a callable in the current namespace
             const keyUnderNamespace = `${namespace.getName(ParseMode.BrightScript)}_${key}`.toLowerCase();
@@ -554,20 +553,15 @@ function deferredVarLinter(
 }
 
 /**
- * Get the (lower-cased) names declared by `alias` statements in a file.
+ * Is `name` declared by an `alias` statement in this file?
+ * bsc's linker registers aliases in the file's symbol table, so look them up there rather than walking the AST.
  * Aliases are file-scoped in bsc, so they must not be added to the scope-wide top level vars.
  */
-function getFileAliasNames(file: BscFile) {
-    const names = new Set<string>();
-    if (isBrsFile(file)) {
-        for (const stmt of file.ast.findChildren<AliasStatement>(isAliasStatement, { walkMode: WalkMode.visitStatements })) {
-            const name = stmt.tokens.name?.text;
-            if (name) {
-                names.add(name.toLowerCase());
-            }
-        }
+function isFileAlias(file: BscFile, name: string) {
+    if (!isBrsFile(file)) {
+        return false;
     }
-    return names;
+    return file.ast.getSymbolTable()?.getSymbol(name, SymbolTypeFlag.runtime)?.some(symbol => symbol.data?.isAlias) ?? false;
 }
 
 /**
