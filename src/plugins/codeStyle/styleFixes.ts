@@ -1,4 +1,4 @@
-import { BscFile, BsDiagnostic, FunctionExpression, GroupingExpression, IfStatement, isIfStatement, Position, Range, TokenKind, WhileStatement } from 'brighterscript';
+import { BscFile, BsDiagnostic, FunctionExpression, GroupingExpression, IfStatement, isIfStatement, isXmlFile, Position, Range, TokenKind, WhileStatement } from 'brighterscript';
 import { ChangeEntry, comparePos, insertText, replaceText } from '../../textEdit';
 import { CodeStyleError } from './diagnosticMessages';
 import { platform } from 'process';
@@ -45,6 +45,8 @@ export function getFixes(diagnostic: BsDiagnostic): ChangeEntry {
             return replaceForTerminator(diagnostic, 'end for');
         case CodeStyleError.ForTerminatorNextExpected:
             return replaceForTerminator(diagnostic, 'next');
+        case CodeStyleError.NoXmlPreamble:
+            return removeXmlPreamble(diagnostic);
         default:
             return null;
     }
@@ -180,6 +182,24 @@ function removeEolLast(diagnostic: BsDiagnostic): ChangeEntry {
         diagnostic,
         changes: [
             replaceText(diagnostic.range, '')
+        ]
+    };
+}
+
+function removeXmlPreamble(diagnostic: BsDiagnostic): ChangeEntry {
+    let { end } = diagnostic.range;
+    const fileContents = isXmlFile(diagnostic.file) ? diagnostic.file.fileContents : undefined;
+    if (typeof fileContents === 'string') {
+        const lines = fileContents.split(/\r?\n/);
+        const trailing = lines[end.line]?.slice(end.character);
+        if (trailing !== undefined && /^[ \t]*$/.test(trailing) && end.line + 1 < lines.length) {
+            end = Position.create(end.line + 1, 0);
+        }
+    }
+    return {
+        diagnostic,
+        changes: [
+            replaceText(Range.create(diagnostic.range.start, end), '')
         ]
     };
 }

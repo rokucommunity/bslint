@@ -64,10 +64,20 @@ export default class CodeStyle {
 
     validateXMLFile(file: XmlFile) {
         const diagnostics: Omit<BsDiagnostic, 'file'>[] = [];
-        const { noArrayComponentFieldType, noAssocarrayComponentFieldType } = this.lintContext.severity;
+        const { noArrayComponentFieldType, noAssocarrayComponentFieldType, noXmlPreamble } = this.lintContext.severity;
 
         const validateArrayComponentFieldType = noArrayComponentFieldType !== DiagnosticSeverity.Hint;
         const validateAssocarrayComponentFieldType = noAssocarrayComponentFieldType !== DiagnosticSeverity.Hint;
+        const validateNoXmlPreamble = noXmlPreamble !== DiagnosticSeverity.Hint;
+
+        if (validateNoXmlPreamble && file.parser?.ast?.component && file.parser?.ast?.prolog?.range) {
+            diagnostics.push(
+                messages.noXmlPreamble(
+                    file.parser.ast.prolog.range,
+                    noXmlPreamble
+                )
+            );
+        }
 
         for (const field of file.parser?.ast?.component?.api?.fields ?? []) {
             const { tag, attributes } = field;
