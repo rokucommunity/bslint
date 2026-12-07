@@ -168,7 +168,8 @@ Default rules:
 
         "no-assocarray-component-field-type": "off",
         "no-array-component-field-type": "off",
-        "no-regex-duplicates": "off"
+        "no-regex-duplicates": "off",
+        "no-xml-preamble": "off"
     }
 }
 ```
@@ -263,6 +264,8 @@ Default rules:
 
 -   `no-regex-duplicates`: Avoid creating multiple roRegex objects with the same pattern as it leads to less performant code. (`error | warn | info | off`)
 
+-   `no-xml-preamble`: Disallow unnecessary `<?xml ...?>` preamble declarations in Roku XML component files (`error | warn | info | off`, **default: `off`**)
+
 ### Strictness rules
 
 - `type-annotations`: validation of presence of `as` type annotations, for function
@@ -330,6 +333,7 @@ Running `bslint` with `--fix` parameter will attempt to fix common code-style is
 - Adding/removing Associative Array (AA) literals' commas where needed.
 - Case sensitivity (align with first occurrence)
 - Adding/removing newlines the end of non-empty files.
+- Removing unnecessary `<?xml ...?>` preambles from XML component files.
 
 ## Usage checking (approximative)
 
