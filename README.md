@@ -44,7 +44,7 @@ Otherwise, you will only see issues coming from the
 ### Command line interface (CLI)
 
 The `bslint` command will run the BrighterScript compiler without publishing
-step, only outputing the diagnostics.
+step, only outputting the diagnostics.
 
 *Note: the CLI can be used without adding the `bslint` plugin; you will only
 get the default `brighterscript` diagnostics.*
@@ -362,7 +362,7 @@ Running `bslint` with `--fix` parameter will attempt to fix common code-style is
 - Using/missing the optional `then` keyword,
 - Using/missing parenthesis around `if/while` conditions.
 - Adding/removing Associative Array (AA) literals' commas where needed.
-- Case sensitivity (align with first occurence)
+- Case sensitivity (align with first occurrence)
 - Adding/removing newlines the end of non-empty files.
 - Removing script imports already imported by an ancestor component, or auto-imported as the component's codebehind file.
 - Adding a missing `extends="Group"` to components.
