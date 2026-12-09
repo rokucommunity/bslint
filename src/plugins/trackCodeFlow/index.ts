@@ -1,13 +1,13 @@
-import { BscFile, Scope, BsDiagnostic, CallableContainerMap, BrsFile, OnGetCodeActionsEvent, Statement, EmptyStatement, FunctionExpression, isForEachStatement, isForStatement, isIfStatement, isWhileStatement, Range, createStackedVisitor, isBrsFile, isStatement, isExpression, WalkMode, isTryCatchStatement, isCatchStatement } from 'brighterscript';
+import { BsDiagnosticInput, BrsFile, ProvideCodeActionsEvent, Statement, EmptyStatement, FunctionExpression, isForEachStatement, isForStatement, isIfStatement, isWhileStatement, createStackedVisitor, isBrsFile, isStatement, isExpression, WalkMode, isTryCatchStatement, isCatchStatement, CompilerPlugin, AfterValidateScopeEvent, AfterValidateFileEvent, util, isFunctionExpression, InternalWalkMode, isConditionalCompileStatement, Locatable } from 'brighterscript';
 import { PluginContext } from '../../util';
 import { createReturnLinter } from './returnTracking';
 import { createVarLinter, resetVarContext, runDeferredValidation } from './varTracking';
 import { extractFixes } from './trackFixes';
 import { addFixesToEvent } from '../../textEdit';
+import { BsLintDiagnosticContext, BsLintScopeDiagnosticContext, BsLintScopeDiagnosticTag } from '../../Linter';
 
-export interface NarrowingInfo {
+export interface NarrowingInfo extends Locatable {
     text: string;
-    range: Range;
     type: 'valid' | 'invalid';
     block: Statement;
 }
@@ -17,6 +17,7 @@ export interface StatementInfo {
     parent?: Statement;
     locals?: Map<string, VarInfo>;
     branches?: number;
+    inactive?: boolean;
     returns?: boolean;
     narrows?: NarrowingInfo[];
 }
@@ -28,7 +29,10 @@ export enum VarRestriction {
 
 export interface VarInfo {
     name: string;
-    range: Range;
+    /**
+     * Where the variable was declared
+     */
+    locatable: Locatable;
     isGlobal?: boolean;
     isParam?: boolean;
     isUnsafe: boolean;
@@ -48,34 +52,42 @@ export interface LintState {
     ifs?: StatementInfo;
     trys?: StatementInfo;
     branch?: StatementInfo;
+    conditionalCompiles?: StatementInfo;
 }
 
-export default class TrackCodeFlow {
+export default class TrackCodeFlow implements CompilerPlugin {
 
-    name: 'trackCodeFlow';
+    name = 'bslint-trackCodeFlow';
 
     constructor(private lintContext: PluginContext) {
     }
 
-    onGetCodeActions(event: OnGetCodeActionsEvent) {
+    provideCodeActions(event: ProvideCodeActionsEvent) {
         const addFixes = addFixesToEvent(event);
-        extractFixes(addFixes, event.diagnostics);
+        extractFixes(event.file, addFixes, event.diagnostics);
     }
 
-    afterScopeValidate(scope: Scope, files: BscFile[], callables: CallableContainerMap) {
-        const diagnostics = runDeferredValidation(this.lintContext, scope, files, callables);
-        scope.addDiagnostics(diagnostics);
+    afterValidateScope(event: AfterValidateScopeEvent) {
+        const { scope } = event;
+        event.program.diagnostics.clearByFilter({ tag: BsLintScopeDiagnosticTag, scope: scope });
+        const callablesMap = util.getCallableContainersByLowerName(scope.getAllCallables());
+        const diagnostics = runDeferredValidation(this.lintContext, scope, scope.getAllFiles(), callablesMap);
+        event.program.diagnostics.register(diagnostics, {
+            ...BsLintScopeDiagnosticContext,
+            scope: scope
+        });
     }
 
-    afterFileValidate(file: BscFile) {
+    afterValidateFile(event: AfterValidateFileEvent) {
+        const { file } = event;
         if (!isBrsFile(file) || this.lintContext.ignores(file)) {
             return;
         }
-        let diagnostics: BsDiagnostic[] = [];
+        let diagnostics: BsDiagnosticInput[] = [];
 
         resetVarContext(file);
 
-        file.parser.references.functionExpressions.forEach((fun) => {
+        for (const fun of file.parser.ast.findChildren<FunctionExpression>(isFunctionExpression, { walkMode: WalkMode.visitExpressionsRecursive })) {
             const state: LintState = {
                 file: file,
                 fun: fun,
@@ -84,7 +96,8 @@ export default class TrackCodeFlow {
                 blocks: new WeakMap(),
                 ifs: undefined,
                 trys: undefined,
-                branch: undefined
+                branch: undefined,
+                conditionalCompiles: undefined
             };
             let curr: StatementInfo = {
                 stat: new EmptyStatement()
@@ -100,20 +113,28 @@ export default class TrackCodeFlow {
                 curr = {
                     stat: stat,
                     parent: stack[stack.length - 1],
-                    branches: isBranchedStatement(stat) ? 2 : 1
+                    branches: isBranchedStatement(stat) ? 2 : 1,
+                    // brighterscript marks code in unselected `#if` branches as inactive
+                    inactive: stat.isActive === false
                 };
                 returnLinter.visitStatement(curr);
-                varLinter.visitStatement(curr);
+                if (!curr.inactive) {
+                    varLinter.visitStatement(curr);
+                }
 
             }, (opened) => {
                 state.blocks.set(opened, curr);
-                varLinter.openBlock(curr);
+                if (!curr.inactive) {
+                    varLinter.openBlock(curr);
+                }
 
                 if (isIfStatement(opened)) {
                     state.ifs = curr;
+                } else if (isConditionalCompileStatement(opened)) {
+                    state.conditionalCompiles = curr;
                 } else if (isTryCatchStatement(opened)) {
                     state.trys = curr;
-                } else if (!curr.parent || isIfStatement(curr.parent) || isTryCatchStatement(curr.parent) || isCatchStatement(curr.parent)) {
+                } else if (!curr.parent || isIfStatement(curr.parent) || isConditionalCompileStatement(curr.parent) || isTryCatchStatement(curr.parent) || isCatchStatement(curr.parent)) {
                     state.branch = curr;
                 }
                 state.parent = curr;
@@ -123,6 +144,10 @@ export default class TrackCodeFlow {
                 if (isIfStatement(closed)) {
                     const { ifs, branch } = findIfBranch(state);
                     state.ifs = ifs;
+                    state.branch = branch;
+                } else if (isConditionalCompileStatement(closed)) {
+                    const { conditionalCompiles, branch } = findConditionalCompileBranch(state);
+                    state.conditionalCompiles = conditionalCompiles;
                     state.branch = branch;
                 } else if (isTryCatchStatement(closed)) {
                     const { trys, branch } = findTryBranch(state);
@@ -144,9 +169,9 @@ export default class TrackCodeFlow {
                     if (isStatement(elem) && !isExpression(parent)) {
                         visitStatement(elem, parent);
                     } else if (parent) {
-                        varLinter.visitExpression(elem, parent, curr);
+                        varLinter.visitExpression(elem, parent, curr, curr.inactive);
                     }
-                }, { walkMode: WalkMode.visitStatements | WalkMode.visitExpressions });
+                }, { walkMode: WalkMode.visitStatements | WalkMode.visitExpressions | InternalWalkMode.visitFalseConditionalCompilationBlocks });
             } else {
                 // ensure empty functions are finalized
                 state.blocks.set(fun.body, curr);
@@ -167,13 +192,12 @@ export default class TrackCodeFlow {
                     varLinter.closeBlock(block);
                 }
             }
-        });
-
-        if (this.lintContext.fix) {
-            diagnostics = extractFixes(this.lintContext.addFixes, diagnostics);
         }
 
-        file.addDiagnostics(diagnostics);
+        if (this.lintContext.fix) {
+            diagnostics = extractFixes(event.file, this.lintContext.addFixes, diagnostics);
+        }
+        event.program.diagnostics.register(diagnostics, BsLintDiagnosticContext);
     }
 }
 
@@ -190,6 +214,23 @@ function findIfBranch(state: LintState): { ifs?: StatementInfo; branch?: Stateme
     }
     return {
         ifs: undefined,
+        branch: parent
+    };
+}
+
+// Find parent if and block where code flow is branched
+function findConditionalCompileBranch(state: LintState): { conditionalCompiles?: StatementInfo; branch?: StatementInfo } {
+    const { blocks, parent, stack } = state;
+    for (let i = stack.length - 2; i >= 0; i--) {
+        if (isConditionalCompileStatement(stack[i])) {
+            return {
+                conditionalCompiles: blocks.get(stack[i]),
+                branch: blocks.get(stack[i + 1])
+            };
+        }
+    }
+    return {
+        conditionalCompiles: undefined,
         branch: parent
     };
 }
@@ -213,5 +254,5 @@ function findTryBranch(state: LintState): { trys?: StatementInfo; branch?: State
 
 // `if` and `for/while` are considered as multi-branch
 export function isBranchedStatement(stat: Statement) {
-    return isIfStatement(stat) || isForStatement(stat) || isForEachStatement(stat) || isWhileStatement(stat) || isTryCatchStatement(stat);
+    return isIfStatement(stat) || isForStatement(stat) || isForEachStatement(stat) || isWhileStatement(stat) || isTryCatchStatement(stat) || isConditionalCompileStatement(stat);
 }

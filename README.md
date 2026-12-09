@@ -160,7 +160,6 @@ Default rules:
         "assign-all-paths": "error",
         "unsafe-path-loop": "error",
         "unsafe-iterators": "error",
-        "unreachable-code": "info",
         "case-sensitivity": "warn",
         "unused-variable": "warn",
         "unused-parameter": "warn",
@@ -168,7 +167,10 @@ Default rules:
 
         "no-assocarray-component-field-type": "off",
         "no-array-component-field-type": "off",
-        "no-regex-duplicates": "off"
+        "no-regex-duplicates": "off",
+        "no-redundant-script-import": "warn",
+        "missing-component-extends": "warn",
+        "prefer-dot-access": "warn"
     }
 }
 ```
@@ -263,6 +265,38 @@ Default rules:
 
 -   `no-regex-duplicates`: Avoid creating multiple roRegex objects with the same pattern as it leads to less performant code. (`error | warn | info | off`)
 
+-   `no-redundant-script-import`: flags a `<script>` import that does nothing because the component already gets that script another way. The fix removes the import. Replaces brighterscript's `redundant-import` and `unnecessary-codebehind-script-import` diagnostics, which brighterscript v1 removed (`error | warn | info | off`, **default: `warn`**). It covers two cases:
+    -   an ancestor component (via `extends`) already imports the same file, so the component inherits it
+    -   the file is the component's codebehind file (e.g. `MyComponent.brs` next to `MyComponent.xml`) and brighterscript's `autoImportComponentScript` option is enabled, so it is imported automatically
+
+    ```xml
+    <!-- Parent.xml -->
+    <component name="Parent" extends="Group">
+        <script type="text/brightscript" uri="pkg:/source/lib.brs" />
+    </component>
+
+    <!-- Child.xml -->
+    <component name="Child" extends="Parent">
+        <script type="text/brightscript" uri="pkg:/source/lib.brs" /> <!-- flagged -->
+    </component>
+    ```
+
+-   `missing-component-extends`: flags a `<component>` with no `extends` attribute. Roku defaults it to `Group`, but stating it explicitly is clearer. The fix adds `extends="Group"`; the editor also offers `Task` and `ContentNode`. Replaces brighterscript's `missing-extends-attribute` diagnostic, which brighterscript v1 removed (`error | warn | info | off`, **default: `warn`**)
+
+    These rules stay quiet on brighterscript versions that still report these diagnostics themselves, so nothing is reported twice.
+
+-   `prefer-dot-access`: flags bracket access with a string literal key that could be written with a dot, on any type (nodes, associative arrays, etc). Dot access is easier to read, and for typed values brighterscript validates it and offers completions. The fix rewrites `obj["key"]` to `obj.key` (and `obj?["key"]` to `obj?.key`) (`error | warn | info | off`, **default: `warn`**)
+
+    ```brighterscript
+    print node["title"]      ' flagged: use node.title
+    node["title"] = "Hello"  ' flagged: use node.title = "Hello"
+    print node[fieldName]    ' not flagged: the key is a variable
+    print aa["my-key"]       ' not flagged: not a valid property name
+    aa["camelCase"] = 1      ' not flagged, see below
+    ```
+
+    Setting an associative array key with dot access lowercases the key (`aa.camelCase = 1` stores `"camelcase"`), but bracket access keeps its case. So setting a key that has uppercase letters is only flagged when the value is known to be a node, because node field names ignore case.
+
 ### Strictness rules
 
 - `type-annotations`: validation of presence of `as` type annotations, for function
@@ -271,7 +305,13 @@ Default rules:
     - `all`: enforce both arguments and return type annotations
     - `return`: enforce return type annotations
     - `args`: enforce arguments type annotations
+    - `all-allow-implicit`: enforce argument and return type annotations, but allows arguments with default values to not have an annotation
+    - `args-allow-implicit`: enforce arguments type annotations, but allows arguments with default values to not have an annotation
     - `off`: do not validate (**default**)
+
+- `name-shadowing`: enforces that no two items have the same name (`error | warn | info | off`)
+
+- `type-reassignment`: enforces that a variable is not used to reference multiple types (`error | warn | info | off`)
 
 ### Code flow rules
 
@@ -311,12 +351,6 @@ Valid values for the rules severity are: `error | warn | info | off`.
 
 - `unused-parameter`: inform of function parameter never being used
 
-- `unreachable-code`: inform of unreachable code
-    ```vb
-    return
-    print "is unreachable"
-    ```
-
 - `consistent-return`: verifies consistency of `sub`/`function` returned values
   (missing return, missing value, returned value while function is `as void`,...)
 
@@ -330,6 +364,8 @@ Running `bslint` with `--fix` parameter will attempt to fix common code-style is
 - Adding/removing Associative Array (AA) literals' commas where needed.
 - Case sensitivity (align with first occurrence)
 - Adding/removing newlines the end of non-empty files.
+- Removing script imports already imported by an ancestor component, or auto-imported as the component's codebehind file.
+- Adding a missing `extends="Group"` to components.
 
 ## Usage checking (approximative)
 

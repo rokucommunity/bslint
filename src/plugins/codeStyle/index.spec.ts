@@ -1,10 +1,10 @@
 import * as fs from 'fs';
 import { expect } from 'chai';
-import { AALiteralExpression, AssignmentStatement, ParseMode, Parser, Program, util } from 'brighterscript';
+import { AALiteralExpression, AfterProvideProgramEvent, AssignmentStatement, BrsFile, DiagnosticSeverity, FunctionStatement, ParseMode, Parser, Program, util } from 'brighterscript';
 import Linter from '../../Linter';
 import CodeStyle, { collectWrappingAAMembersIndexes } from './index';
 import bslintFactory, { BsLintConfig } from '../../index';
-import { createContext, PluginWrapperContext } from '../../util';
+import { bscCompat, createContext, PluginWrapperContext } from '../../util';
 import { expectDiagnostics, expectDiagnosticsFmt, fmtDiagnostics } from '../../testHelpers.spec';
 import { messages } from './diagnosticMessages';
 import { getFixes } from './styleFixes';
@@ -28,7 +28,6 @@ describe('codeStyle', () => {
                 'assign-all-paths': 'off',
                 'unsafe-path-loop': 'off',
                 'unsafe-iterators': 'off',
-                'unreachable-code': 'off',
                 'case-sensitivity': 'off',
                 'unused-variable': 'off',
                 'unused-parameter': 'off',
@@ -53,11 +52,12 @@ describe('codeStyle', () => {
                 'color-cert': 'off',
                 'no-regex-duplicates': 'off',
                 'for-terminator-style': 'off',
+                'prefer-dot-access': 'off',
                 ...(rules ?? {})
             }
         } as BsLintConfig);
         program.plugins.add(bslintFactory());
-        program.plugins.emit('afterProgramCreate', program);
+        program.plugins.emit('afterProvideProgram', { builder: {} as any, program: program });
         return program;
     }
 
@@ -67,7 +67,8 @@ describe('codeStyle', () => {
 
         linter.builder.plugins.add({
             name: 'test',
-            afterProgramCreate: (program: Program) => {
+            afterProvideProgram: (event: AfterProvideProgramEvent) => {
+                const { program } = event;
                 lintContext = createContext(program);
                 const codeStyle = new CodeStyle(lintContext);
                 program.plugins.add(codeStyle);
@@ -105,8 +106,8 @@ describe('codeStyle', () => {
             });
             const actual = fmtDiagnostics(diagnostics);
             const expected = [
-                `02:LINT3001:Code style: no inline if statement allowed`,
-                `06:LINT3001:Code style: no inline if statement allowed`
+                `02:inline-if-found:Code style: no inline if statement allowed`,
+                `06:inline-if-found:Code style: no inline if statement allowed`
             ];
             expect(actual).deep.equal(expected);
         });
@@ -124,7 +125,7 @@ describe('codeStyle', () => {
             });
             const actual = fmtDiagnostics(diagnostics);
             const expected = [
-                `06:LINT3002:Code style: add 'then' keyword`
+                `06:missing-inline-if-then:Code style: add 'then' keyword`
             ];
             expect(actual).deep.equal(expected);
         });
@@ -142,7 +143,7 @@ describe('codeStyle', () => {
             });
             const actual = fmtDiagnostics(diagnostics);
             const expected = [
-                `02:LINT3003:Code style: remove 'then' keyword`
+                `02:inline-if-then-found:Code style: remove 'then' keyword`
             ];
             expect(actual).deep.equal(expected);
         });
@@ -179,8 +180,8 @@ describe('codeStyle', () => {
             });
             const actual = fmtDiagnostics(diagnostics);
             const expected = [
-                `10:LINT3004:Code style: add 'then' keyword`,
-                `12:LINT3004:Code style: add 'then' keyword`
+                `10:missing-block-if-then:Code style: add 'then' keyword`,
+                `12:missing-block-if-then:Code style: add 'then' keyword`
             ];
             expect(actual).deep.equal(expected);
         });
@@ -198,8 +199,8 @@ describe('codeStyle', () => {
             });
             const actual = fmtDiagnostics(diagnostics);
             const expected = [
-                `02:LINT3005:Code style: remove 'then' keyword`,
-                `04:LINT3005:Code style: remove 'then' keyword`
+                `02:block-if-then-found:Code style: remove 'then' keyword`,
+                `04:block-if-then-found:Code style: remove 'then' keyword`
             ];
             expect(actual).deep.equal(expected);
         });
@@ -236,8 +237,8 @@ describe('codeStyle', () => {
             });
             const actual = fmtDiagnostics(diagnostics);
             const expected = [
-                `03:LINT3006:Code style: add parenthesis around condition`,
-                `05:LINT3006:Code style: add parenthesis around condition`
+                `03:missing-condition-group:Code style: add parenthesis around condition`,
+                `05:missing-condition-group:Code style: add parenthesis around condition`
             ];
             expect(actual).deep.equal(expected);
         });
@@ -255,8 +256,8 @@ describe('codeStyle', () => {
             });
             const actual = fmtDiagnostics(diagnostics);
             const expected = [
-                `12:LINT3007:Code style: remove parenthesis around condition`,
-                `14:LINT3007:Code style: remove parenthesis around condition`
+                `12:condition-group-found:Code style: remove parenthesis around condition`,
+                `14:condition-group-found:Code style: remove parenthesis around condition`
             ];
             expect(actual).deep.equal(expected);
         });
@@ -305,9 +306,9 @@ describe('codeStyle', () => {
             program.setFile('source/main.brs', mixedSource);
             program.validate();
             expectDiagnosticsFmt(program, [
-                `09:LINT3027:Code style: expected 'end for' terminator`,
-                `17:LINT3027:Code style: expected 'end for' terminator`,
-                `26:LINT3027:Code style: expected 'end for' terminator`
+                `09:missing-end-for:Code style: expected 'end for' terminator`,
+                `17:missing-end-for:Code style: expected 'end for' terminator`,
+                `26:missing-end-for:Code style: expected 'end for' terminator`
             ]);
         });
 
@@ -316,9 +317,9 @@ describe('codeStyle', () => {
             program.setFile('source/main.brs', mixedSource);
             program.validate();
             expectDiagnosticsFmt(program, [
-                `05:LINT3028:Code style: expected 'next' terminator`,
-                `13:LINT3028:Code style: expected 'next' terminator`,
-                `27:LINT3028:Code style: expected 'next' terminator`
+                `05:missing-next:Code style: expected 'next' terminator`,
+                `13:missing-next:Code style: expected 'next' terminator`,
+                `27:missing-next:Code style: expected 'next' terminator`
             ]);
         });
 
@@ -351,12 +352,12 @@ describe('codeStyle', () => {
             `);
             program.validate();
             expectDiagnosticsFmt(program, [
-                `06:LINT3027:Code style: expected 'end for' terminator`
+                `06:missing-end-for:Code style: expected 'end for' terminator`
             ]);
         });
 
         function applyAllFixes(src: string, code: string): string {
-            const diagnostics = program.getDiagnostics().filter(d => d.code === code);
+            const diagnostics = program.getDiagnostics().filter(d => d.code === code || d.legacyCode === code);
             const allChanges = diagnostics.flatMap(d => getFixes(d as any).changes);
             return applyEdits(src, allChanges);
         }
@@ -366,7 +367,7 @@ describe('codeStyle', () => {
             program.setFile('source/main.brs', mixedSource);
             program.validate();
 
-            const fixed = applyAllFixes(mixedSource, 'LINT3027');
+            const fixed = applyAllFixes(mixedSource, 'missing-end-for');
             const expected = `
             sub test()
                 for i = 0 to 5
@@ -404,7 +405,7 @@ describe('codeStyle', () => {
             program.setFile('source/main.brs', mixedSource);
             program.validate();
 
-            const fixed = applyAllFixes(mixedSource, 'LINT3028');
+            const fixed = applyAllFixes(mixedSource, 'missing-next');
             const expected = `
             sub test()
                 for i = 0 to 5
@@ -449,7 +450,7 @@ describe('codeStyle', () => {
             program.setFile('source/main.brs', src);
             program.validate();
 
-            const fixed = applyAllFixes(src, 'LINT3027');
+            const fixed = applyAllFixes(src, 'missing-end-for');
             // 'next' replaced in place; preceding indent and trailing comment stay
             expect(fixed).to.contain(`                    end for ' done iterating\n`);
         });
@@ -468,7 +469,7 @@ describe('codeStyle', () => {
             program.setFile('source/main.brs', src);
             program.validate();
 
-            const fixed = applyAllFixes(src, 'LINT3027');
+            const fixed = applyAllFixes(src, 'missing-end-for');
             // outer 'end for' was already correct; inner 'next' became 'end for'
             const innerEndFor = fixed.indexOf('                        end for');
             const outerEndFor = fixed.indexOf('                    end for');
@@ -491,9 +492,9 @@ describe('codeStyle', () => {
             });
             const actual = fmtDiagnostics(diagnostics);
             const expected = [
-                `08:LINT3008:Code style: expected 'sub' keyword (always use 'sub')`,
-                `10:LINT3008:Code style: expected 'sub' keyword (always use 'sub')`,
-                `16:LINT3008:Code style: expected 'sub' keyword (always use 'sub')`
+                `08:missing-sub-keyword:Code style: expected 'sub' keyword (always use 'sub')`,
+                `10:missing-sub-keyword:Code style: expected 'sub' keyword (always use 'sub')`,
+                `16:missing-sub-keyword:Code style: expected 'sub' keyword (always use 'sub')`
             ];
             expect(actual).deep.equal(expected);
         });
@@ -510,8 +511,8 @@ describe('codeStyle', () => {
             });
             const actual = fmtDiagnostics(diagnostics);
             const expected = [
-                `08:LINT3009:Code style: expected 'function' keyword (always use 'function')`,
-                `10:LINT3009:Code style: expected 'function' keyword (always use 'function')`
+                `08:missing-function-keyword:Code style: expected 'function' keyword (always use 'function')`,
+                `10:missing-function-keyword:Code style: expected 'function' keyword (always use 'function')`
             ];
             expect(actual).deep.equal(expected);
         });
@@ -524,18 +525,21 @@ describe('codeStyle', () => {
                     'named-function-style': 'auto',
                     'anon-function-style': 'auto',
                     'no-print': 'off'
-                }
-            });
+                },
+                diagnosticFilters: [1142]
+            } as any);
             const actual = fmtDiagnostics(diagnostics);
             const expected = [
-                `22:LINT3009:Code style: expected 'function' keyword (use 'function' when a value is returned)`,
-                `23:LINT3009:Code style: expected 'function' keyword (use 'function' when a value is returned)`,
-                `24:1141:Void sub may not return a value`,
-                `26:1141:Void sub may not return a value`,
-                `29:LINT3008:Code style: expected 'sub' keyword (use 'sub' when no value is returned)`,
-                `31:LINT3008:Code style: expected 'sub' keyword (use 'sub' when no value is returned)`,
-                `36:LINT3008:Code style: expected 'sub' keyword (use 'sub' when no value is returned)`,
-                `38:LINT3008:Code style: expected 'sub' keyword (use 'sub' when no value is returned)`
+                `22:missing-function-keyword:Code style: expected 'function' keyword (use 'function' when a value is returned)`,
+                `23:missing-function-keyword:Code style: expected 'function' keyword (use 'function' when a value is returned)`,
+                `24:return-type-mismatch:Type 'string' is not compatible with declared return type 'void' '`,
+                `24:unexpected-return-value:Void sub may not return a value`,
+                `26:return-type-mismatch:Type 'string' is not compatible with declared return type 'void' '`,
+                `26:unexpected-return-value:Void sub may not return a value`,
+                `29:missing-sub-keyword:Code style: expected 'sub' keyword (use 'sub' when no value is returned)`,
+                `31:missing-sub-keyword:Code style: expected 'sub' keyword (use 'sub' when no value is returned)`,
+                `36:missing-sub-keyword:Code style: expected 'sub' keyword (use 'sub' when no value is returned)`,
+                `38:missing-sub-keyword:Code style: expected 'sub' keyword (use 'sub' when no value is returned)`
             ];
             expect(actual).deep.equal(expected);
         });
@@ -557,67 +561,111 @@ describe('codeStyle', () => {
             const expected = [];
             expect(actual).deep.equal(expected);
         });
-    });
 
-    it('enforce return type only', async () => {
-        const diagnostics = await linter.run({
-            ...project1,
-            files: ['source/type-annotations.brs'],
-            rules: {
-                'named-function-style': 'off',
-                'anon-function-style': 'off',
-                'type-annotations': 'return',
-                'no-print': 'off'
-            }
+        it('enforce return type only', async () => {
+            const diagnostics = await linter.run({
+                ...project1,
+                files: ['source/type-annotations.brs'],
+                rules: {
+                    'named-function-style': 'off',
+                    'anon-function-style': 'off',
+                    'type-annotations': 'return',
+                    'no-print': 'off'
+                }
+            });
+            const actual = fmtDiagnostics(diagnostics);
+            const expected = [
+                `05:missing-return-type:Strictness: function should declare the return type`
+            ];
+            expect(actual).deep.equal(expected);
+            // should only highlight the function name
+            expect(diagnostics[0].location.range).to.eql(
+                util.createRange(4, 0, 4, 8)
+            );
         });
-        const actual = fmtDiagnostics(diagnostics);
-        const expected = [
-            `05:LINT3010:Strictness: function should declare the return type`
-        ];
-        expect(actual).deep.equal(expected);
-        // should only highlight the function name
-        expect(diagnostics[0].range).to.eql(
-            util.createRange(4, 0, 4, 8)
-        );
-    });
 
-    it('enforce arguments type only', async () => {
-        const diagnostics = await linter.run({
-            ...project1,
-            files: ['source/type-annotations.brs'],
-            rules: {
-                'named-function-style': 'off',
-                'anon-function-style': 'off',
-                'type-annotations': 'args',
-                'no-print': 'off'
-            }
+        it('enforce arguments type only', async () => {
+            const diagnostics = await linter.run({
+                ...project1,
+                files: ['source/type-annotations.brs'],
+                rules: {
+                    'named-function-style': 'off',
+                    'anon-function-style': 'off',
+                    'type-annotations': 'args',
+                    'no-print': 'off'
+                }
+            });
+            const actual = fmtDiagnostics(diagnostics);
+            const expected = [
+                `01:missing-type:Strictness: type annotation required`,
+                `05:missing-type:Strictness: type annotation required`,
+                `13:missing-type:Strictness: type annotation required`
+            ];
+            expect(actual).deep.equal(expected);
         });
-        const actual = fmtDiagnostics(diagnostics);
-        const expected = [
-            `01:LINT3011:Strictness: type annotation required`,
-            `05:LINT3011:Strictness: type annotation required`
-        ];
-        expect(actual).deep.equal(expected);
-    });
 
-    it('enforce all annotations', async () => {
-        const diagnostics = await linter.run({
-            ...project1,
-            files: ['source/type-annotations.brs'],
-            rules: {
-                'named-function-style': 'off',
-                'anon-function-style': 'off',
-                'type-annotations': 'all',
-                'no-print': 'off'
-            }
+        it('enforce all annotations', async () => {
+            const diagnostics = await linter.run({
+                ...project1,
+                files: ['source/type-annotations.brs'],
+                rules: {
+                    'named-function-style': 'off',
+                    'anon-function-style': 'off',
+                    'type-annotations': 'all',
+                    'no-print': 'off'
+                }
+            });
+            const actual = fmtDiagnostics(diagnostics);
+            const expected = [
+                `01:missing-type:Strictness: type annotation required`,
+                `05:missing-return-type:Strictness: function should declare the return type`,
+                `05:missing-type:Strictness: type annotation required`,
+                `13:missing-type:Strictness: type annotation required`
+            ];
+            expect(actual).deep.equal(expected);
         });
-        const actual = fmtDiagnostics(diagnostics);
-        const expected = [
-            `01:LINT3011:Strictness: type annotation required`,
-            `05:LINT3010:Strictness: function should declare the return type`,
-            `05:LINT3011:Strictness: type annotation required`
-        ];
-        expect(actual).deep.equal(expected);
+
+        it('allows implicit type definitions with default values', async () => {
+            const diagnostics = await linter.run({
+                ...project1,
+                files: ['source/type-annotations-implicit.brs'],
+                rules: {
+                    'named-function-style': 'off',
+                    'anon-function-style': 'off',
+                    'type-annotations': 'all-allow-implicit',
+                    'no-print': 'off'
+                }
+            });
+            const actual = fmtDiagnostics(diagnostics);
+            const expected = [
+                `01:missing-type:Strictness: type annotation required`,
+                `05:missing-return-type:Strictness: function should declare the return type`,
+                `05:missing-type:Strictness: type annotation required`,
+                `17:missing-return-type:Strictness: function should declare the return type`
+            ];
+            expect(actual).deep.equal(expected);
+        });
+
+
+        it('allows implicit type definitions with default values for args only', async () => {
+            const diagnostics = await linter.run({
+                ...project1,
+                files: ['source/type-annotations-implicit.brs'],
+                rules: {
+                    'named-function-style': 'off',
+                    'anon-function-style': 'off',
+                    'type-annotations': 'args-allow-implicit',
+                    'no-print': 'off'
+                }
+            });
+            const actual = fmtDiagnostics(diagnostics);
+            const expected = [
+                `01:missing-type:Strictness: type annotation required`,
+                `05:missing-type:Strictness: type annotation required`
+            ];
+            expect(actual).deep.equal(expected);
+        });
+
     });
 
     it('enforce no print', async () => {
@@ -630,12 +678,28 @@ describe('codeStyle', () => {
         });
         const actual = fmtDiagnostics(diagnostics);
         const expected = [
-            `02:LINT3012:Code style: Avoid using direct Print statements`,
-            `03:LINT3012:Code style: Avoid using direct Print statements`
+            `02:no-print:Code style: Avoid using direct Print statements`,
+            `03:no-print:Code style: Avoid using direct Print statements`
         ];
         expect(actual).deep.equal(expected);
     });
 
+    it('does not crash when node has no leadingTrivia', () => {
+        (program.options as any).rules['consistent-return'] = 'error';
+        const file = program.setFile<BrsFile>('source/main.bs', `
+            'comment
+            sub test()
+            end sub
+
+            'TODO
+            sub test2()
+            end sub
+        `);
+        (file.ast.statements[0] as FunctionStatement).func.tokens.functionType.leadingTrivia = undefined;
+        program.validate();
+        const codeStyle = new CodeStyle(createContext(program));
+        codeStyle.validateBrsFile(file);
+    });
 
     describe('enforce no todo', () => {
         it('default todo pattern', async () => {
@@ -648,12 +712,12 @@ describe('codeStyle', () => {
             });
             const actual = fmtDiagnostics(diagnostics);
             const expected = [
-                `02:LINT3015:Code style: Avoid using TODO comments`,
-                `04:LINT3015:Code style: Avoid using TODO comments`,
-                `06:LINT3015:Code style: Avoid using TODO comments`,
-                `08:LINT3015:Code style: Avoid using TODO comments`,
-                '10:LINT3015:Code style: Avoid using TODO comments',
-                '12:LINT3015:Code style: Avoid using TODO comments'
+                `02:no-todo:Code style: Avoid using TODO comments`,
+                `04:no-todo:Code style: Avoid using TODO comments`,
+                `06:no-todo:Code style: Avoid using TODO comments`,
+                `08:no-todo:Code style: Avoid using TODO comments`,
+                '10:no-todo:Code style: Avoid using TODO comments',
+                '12:no-todo:Code style: Avoid using TODO comments'
             ];
             expect(actual).deep.equal(expected);
         });
@@ -668,7 +732,7 @@ describe('codeStyle', () => {
                 }
             });
             const actual = fmtDiagnostics(diagnostics);
-            const expected = ['19:LINT3015:Code style: Avoid using TODO comments'];
+            const expected = ['19:no-todo:Code style: Avoid using TODO comments'];
             expect(actual).deep.equal(expected);
         });
     });
@@ -683,7 +747,7 @@ describe('codeStyle', () => {
         });
         const actual = fmtDiagnostics(diagnostics);
         const expected = [
-            `03:LINT3016:Code style: STOP statements are not allowed in published applications`
+            `03:no-stop:Code style: STOP statements are not allowed in published applications`
         ];
         expect(actual).deep.equal(expected);
     });
@@ -706,8 +770,8 @@ describe('codeStyle', () => {
             });
             const actual = fmtDiagnostics(diagnostics);
             const expected = [
-                `03:LINT3029:Code style: imports should be sorted alphabetically within their group`,
-                `08:LINT3029:Code style: imports should be sorted alphabetically within their group`
+                `03:unsorted-import:Code style: imports should be sorted alphabetically within their group`,
+                `08:unsorted-import:Code style: imports should be sorted alphabetically within their group`
             ];
             expect(actual).deep.equal(expected);
         });
@@ -762,7 +826,7 @@ describe('codeStyle', () => {
             });
             const actual = fmtDiagnostics(diagnostics);
             const expected = [
-                `03:LINT3017:Code style: File should end with a newline`
+                `03:missing-eol-last:Code style: File should end with a newline`
             ];
             expect(actual).deep.equal(expected);
         });
@@ -777,7 +841,7 @@ describe('codeStyle', () => {
             });
             const actual = fmtDiagnostics(diagnostics);
             const expected = [
-                `03:LINT3018:Code style: File should not end with a newline`
+                `03:eol-last-found:Code style: File should not end with a newline`
             ];
             expect(actual).deep.equal(expected);
         });
@@ -832,8 +896,8 @@ describe('codeStyle', () => {
         } as any);
         const actual = fmtDiagnostics(diagnostics);
         const expected = [
-            `06:LINT3024:Avoid using field type 'assocarray'`,
-            `07:LINT3024:Avoid using field type 'assocarray'`
+            `06:no-assocarray-field-type:Avoid using field type 'assocarray'`,
+            `07:no-assocarray-field-type:Avoid using field type 'assocarray'`
         ];
         expect(actual).deep.equal(expected);
     });
@@ -848,10 +912,440 @@ describe('codeStyle', () => {
         } as any);
         const actual = fmtDiagnostics(diagnostics);
         const expected = [
-            `04:LINT3025:Avoid using field type 'array'`,
-            `08:LINT3025:Avoid using field type 'array'`
+            `04:no-array-field-type:Avoid using field type 'array'`,
+            `08:no-array-field-type:Avoid using field type 'array'`
         ];
         expect(actual).deep.equal(expected);
+    });
+
+    describe('component rules moved from brighterscript', () => {
+        const reportsDiagnostic = bscCompat.reportsDiagnostic;
+
+        beforeEach(() => {
+            // brighterscript v1 no longer reports these, so bslint does
+            bscCompat.reportsDiagnostic = () => false;
+        });
+
+        afterEach(() => {
+            bscCompat.reportsDiagnostic = reportsDiagnostic;
+        });
+
+        function lines(...items: string[]) {
+            return items.join('\n');
+        }
+
+        function getLintDiagnostics(code: string) {
+            return program.getDiagnostics().filter(d => d.source === 'bslint' && d.code === code);
+        }
+
+        // only bslint's own fixes (brighterscript also adds `bs:disable` actions)
+        function getCodeActions(srcPath: string, line: number, character: number) {
+            return program.getCodeActions(srcPath, util.createRange(line, character, line, character))
+                .filter(a => a.title.startsWith('Code style:') || a.title.startsWith('Fix all: Code style:'));
+        }
+
+        function getEdits(action: { edit?: { changes?: Record<string, { range: unknown; newText: string }[]> } }) {
+            return Object.values(action.edit.changes).flat();
+        }
+
+        function applyAllFixes(src: string, code: string): string {
+            const allChanges = getLintDiagnostics(code).flatMap(d => getFixes(d as any).changes);
+            return applyEdits(src, allChanges);
+        }
+
+        describe('no-redundant-script-import', () => {
+            const parentXml = lines(
+                '<?xml version="1.0" encoding="utf-8" ?>',
+                '<component name="ParentScene" extends="Scene">',
+                '    <script type="text/brightscript" uri="pkg:/source/lib1.brs" />',
+                '    <script type="text/brightscript" uri="pkg:/source/lib2.brs" />',
+                '</component>'
+            );
+            const childXml = lines(
+                '<?xml version="1.0" encoding="utf-8" ?>',
+                '<component name="ChildScene" extends="ParentScene">',
+                '    <script type="text/brightscript" uri="pkg:/source/lib1.brs" />',
+                '    <script type="text/brightscript" uri="pkg:/source/child.brs" />',
+                '</component>'
+            );
+
+            function setFiles(child = childXml) {
+                program.setFile('components/parent.xml', parentXml);
+                program.setFile('source/lib1.brs', '');
+                program.setFile('source/lib2.brs', '');
+                program.setFile('source/child.brs', '');
+                program.setFile('components/child.xml', child);
+            }
+
+            it('flags a script already imported by the parent', () => {
+                init({ 'no-redundant-script-import': 'warn' });
+                setFiles();
+                program.validate();
+                expectDiagnostics(getLintDiagnostics('no-redundant-script-import'), [{
+                    code: 'no-redundant-script-import',
+                    severity: DiagnosticSeverity.Warning,
+                    message: `Code style: remove script import already imported by ancestor component 'ParentScene'`,
+                    location: {
+                        uri: util.pathToUri(program.getFile('components/child.xml').srcPath),
+                        range: util.createRange(2, 42, 2, 62)
+                    }
+                }]);
+            });
+
+            it('flags a script imported by a grandparent', () => {
+                init({ 'no-redundant-script-import': 'warn' });
+                setFiles();
+                program.setFile('components/grandchild.xml', lines(
+                    '<?xml version="1.0" encoding="utf-8" ?>',
+                    '<component name="GrandchildScene" extends="ChildScene">',
+                    '    <script type="text/brightscript" uri="pkg:/source/lib2.brs" />',
+                    '</component>'
+                ));
+                program.validate();
+                const diagnostics = getLintDiagnostics('no-redundant-script-import');
+                expect(diagnostics.map(d => d.location.uri.split('/').pop()).sort()).to.eql(['child.xml', 'grandchild.xml']);
+                expect(diagnostics.find(d => d.location.uri.endsWith('grandchild.xml')).message).to.include(`'ParentScene'`);
+            });
+
+            it('does not flag components without a redundant import', () => {
+                init({ 'no-redundant-script-import': 'warn' });
+                setFiles(lines(
+                    '<?xml version="1.0" encoding="utf-8" ?>',
+                    '<component name="ChildScene" extends="ParentScene">',
+                    '    <script type="text/brightscript" uri="pkg:/source/child.brs" />',
+                    '</component>'
+                ));
+                program.validate();
+                expect(getLintDiagnostics('no-redundant-script-import')).to.have.length(0);
+            });
+
+            it('clears the diagnostic when the parent stops importing the script', () => {
+                init({ 'no-redundant-script-import': 'warn' });
+                setFiles();
+                program.validate();
+                expect(getLintDiagnostics('no-redundant-script-import')).to.have.length(1);
+
+                program.setFile('components/parent.xml', lines(
+                    '<?xml version="1.0" encoding="utf-8" ?>',
+                    '<component name="ParentScene" extends="Scene">',
+                    '    <script type="text/brightscript" uri="pkg:/source/lib2.brs" />',
+                    '</component>'
+                ));
+                program.validate();
+                expect(getLintDiagnostics('no-redundant-script-import')).to.have.length(0);
+            });
+
+            it('can be turned off', () => {
+                init({ 'no-redundant-script-import': 'off' });
+                setFiles();
+                program.validate();
+                expect(getLintDiagnostics('no-redundant-script-import')).to.have.length(0);
+            });
+
+            it('does not double-report when brighterscript reports it', () => {
+                bscCompat.reportsDiagnostic = () => true;
+                init({ 'no-redundant-script-import': 'warn' });
+                setFiles();
+                program.validate();
+                expect(getLintDiagnostics('no-redundant-script-import')).to.have.length(0);
+            });
+
+            it('fix removes the redundant import line', () => {
+                init({ 'no-redundant-script-import': 'warn' });
+                setFiles();
+                program.validate();
+                expect(applyAllFixes(childXml, 'no-redundant-script-import')).to.equal(lines(
+                    '<?xml version="1.0" encoding="utf-8" ?>',
+                    '<component name="ChildScene" extends="ParentScene">',
+                    '    <script type="text/brightscript" uri="pkg:/source/child.brs" />',
+                    '</component>'
+                ));
+            });
+
+            it('offers a code action to remove the import', () => {
+                init({ 'no-redundant-script-import': 'warn' });
+                setFiles();
+                program.validate();
+                const actions = getCodeActions('components/child.xml', 2, 50);
+                expect(actions.map(a => a.title)).to.eql([
+                    `Code style: remove script import already imported by ancestor component 'ParentScene'`
+                ]);
+                expect(getEdits(actions[0])).to.eql([{
+                    range: util.createRange(2, 0, 3, 0),
+                    newText: ''
+                }]);
+            });
+
+            it('offers fix-all when there are multiple redundant imports', () => {
+                init({ 'no-redundant-script-import': 'warn' });
+                const child = lines(
+                    '<?xml version="1.0" encoding="utf-8" ?>',
+                    '<component name="ChildScene" extends="ParentScene">',
+                    '    <script type="text/brightscript" uri="pkg:/source/lib1.brs" />',
+                    '    <script type="text/brightscript" uri="pkg:/source/lib2.brs" />',
+                    '</component>'
+                );
+                setFiles(child);
+                program.validate();
+                expect(getLintDiagnostics('no-redundant-script-import')).to.have.length(2);
+
+                const actions = getCodeActions('components/child.xml', 2, 50);
+                const fixAll = actions.find(a => a.title.startsWith('Fix all:'));
+                expect(fixAll).to.not.equal(undefined);
+                expect(getEdits(fixAll)).to.have.length(2);
+
+                expect(applyAllFixes(child, 'no-redundant-script-import')).to.equal(lines(
+                    '<?xml version="1.0" encoding="utf-8" ?>',
+                    '<component name="ChildScene" extends="ParentScene">',
+                    '</component>'
+                ));
+            });
+        });
+
+        describe('missing-component-extends', () => {
+            it('flags a component without extends', () => {
+                init({ 'missing-component-extends': 'warn' });
+                program.setFile('components/comp1.xml', lines(
+                    '<?xml version="1.0" encoding="utf-8" ?>',
+                    '<component name="comp1">',
+                    '</component>'
+                ));
+                program.validate();
+                expectDiagnostics(getLintDiagnostics('missing-component-extends'), [{
+                    code: 'missing-component-extends',
+                    severity: DiagnosticSeverity.Warning,
+                    message: `Code style: add 'extends' attribute (components extend 'Group' by default)`,
+                    location: {
+                        uri: util.pathToUri(program.getFile('components/comp1.xml').srcPath),
+                        range: util.createRange(1, 1, 1, 10)
+                    }
+                }]);
+            });
+
+            it('does not flag a component with extends', () => {
+                init({ 'missing-component-extends': 'warn' });
+                program.setFile('components/comp1.xml', lines(
+                    '<?xml version="1.0" encoding="utf-8" ?>',
+                    '<component name="comp1" extends="Group">',
+                    '</component>'
+                ));
+                program.validate();
+                expect(getLintDiagnostics('missing-component-extends')).to.have.length(0);
+            });
+
+            it('can be turned off', () => {
+                init({ 'missing-component-extends': 'off' });
+                program.setFile('components/comp1.xml', lines(
+                    '<?xml version="1.0" encoding="utf-8" ?>',
+                    '<component name="comp1">',
+                    '</component>'
+                ));
+                program.validate();
+                expect(getLintDiagnostics('missing-component-extends')).to.have.length(0);
+            });
+
+            it('does not double-report when brighterscript reports it', () => {
+                bscCompat.reportsDiagnostic = () => true;
+                init({ 'missing-component-extends': 'warn' });
+                program.setFile('components/comp1.xml', lines(
+                    '<?xml version="1.0" encoding="utf-8" ?>',
+                    '<component name="comp1">',
+                    '</component>'
+                ));
+                program.validate();
+                expect(getLintDiagnostics('missing-component-extends')).to.have.length(0);
+            });
+
+            it('suggests Group, Task and ContentNode', () => {
+                init({ 'missing-component-extends': 'warn' });
+                program.setFile('components/comp1.xml', lines(
+                    '<?xml version="1.0" encoding="utf-8" ?>',
+                    '<component name="comp1">',
+                    '</component>'
+                ));
+                program.validate();
+                const actions = getCodeActions('components/comp1.xml', 1, 5);
+                expect(actions.map(a => ({ title: a.title, isPreferred: a.isPreferred, edits: getEdits(a) }))).to.eql([{
+                    title: `Code style: add 'extends' attribute (components extend 'Group' by default)`,
+                    isPreferred: true,
+                    edits: [{ range: util.createRange(1, 23, 1, 23), newText: ' extends="Group"' }]
+                }, {
+                    title: 'Code style: add extends="Task"',
+                    isPreferred: undefined,
+                    edits: [{ range: util.createRange(1, 23, 1, 23), newText: ' extends="Task"' }]
+                }, {
+                    title: 'Code style: add extends="ContentNode"',
+                    isPreferred: undefined,
+                    edits: [{ range: util.createRange(1, 23, 1, 23), newText: ' extends="ContentNode"' }]
+                }]);
+            });
+
+            it('inserts extends after the last attribute', () => {
+                init({ 'missing-component-extends': 'warn' });
+                const src = lines(
+                    '<?xml version="1.0" encoding="utf-8" ?>',
+                    '<component name="comp1" attr2="attr3" attr3="attr3">',
+                    '</component>'
+                );
+                program.setFile('components/comp1.xml', src);
+                program.validate();
+                expect(applyAllFixes(src, 'missing-component-extends')).to.equal(lines(
+                    '<?xml version="1.0" encoding="utf-8" ?>',
+                    '<component name="comp1" attr2="attr3" attr3="attr3" extends="Group">',
+                    '</component>'
+                ));
+            });
+
+            it('inserts extends after the tag name when there are no attributes', () => {
+                init({ 'missing-component-extends': 'warn' });
+                const src = lines(
+                    '<?xml version="1.0" encoding="utf-8" ?>',
+                    '<component>',
+                    '</component>'
+                );
+                program.setFile('components/comp1.xml', src);
+                program.validate();
+                expect(applyAllFixes(src, 'missing-component-extends')).to.equal(lines(
+                    '<?xml version="1.0" encoding="utf-8" ?>',
+                    '<component extends="Group">',
+                    '</component>'
+                ));
+            });
+        });
+
+        describe('no-redundant-script-import (codebehind)', () => {
+            const codebehindMessage = `Code style: remove script import already auto-imported as the component's codebehind file ('autoImportComponentScript')`;
+            const compXml = lines(
+                '<?xml version="1.0" encoding="utf-8" ?>',
+                '<component name="comp1" extends="Scene">',
+                '    <script type="text/brightscript" uri="pkg:/components/comp1.brs" />',
+                '    <script type="text/brightscript" uri="pkg:/source/lib.brs" />',
+                '</component>'
+            );
+
+            function setFiles(autoImportComponentScript = true) {
+                program.options.autoImportComponentScript = autoImportComponentScript;
+                program.setFile('components/comp1.brs', '');
+                program.setFile('source/lib.brs', '');
+                program.setFile('components/comp1.xml', compXml);
+            }
+
+            it('flags an explicit import of the codebehind file', () => {
+                init({ 'no-redundant-script-import': 'warn' });
+                setFiles();
+                program.validate();
+                expectDiagnostics(getLintDiagnostics('no-redundant-script-import'), [{
+                    code: 'no-redundant-script-import',
+                    severity: DiagnosticSeverity.Warning,
+                    message: codebehindMessage,
+                    location: {
+                        uri: util.pathToUri(program.getFile('components/comp1.xml').srcPath),
+                        range: util.createRange(2, 42, 2, 67)
+                    }
+                }]);
+            });
+
+            it('does not flag when autoImportComponentScript is disabled', () => {
+                init({ 'no-redundant-script-import': 'warn' });
+                setFiles(false);
+                program.validate();
+                expect(getLintDiagnostics('no-redundant-script-import')).to.have.length(0);
+            });
+
+            it('can be turned off', () => {
+                init({ 'no-redundant-script-import': 'off' });
+                setFiles();
+                program.validate();
+                expect(getLintDiagnostics('no-redundant-script-import')).to.have.length(0);
+            });
+
+            it('does not double-report when brighterscript reports it', () => {
+                bscCompat.reportsDiagnostic = () => true;
+                init({ 'no-redundant-script-import': 'warn' });
+                setFiles();
+                program.validate();
+                expect(getLintDiagnostics('no-redundant-script-import')).to.have.length(0);
+            });
+
+            it('fix removes the codebehind import line', () => {
+                init({ 'no-redundant-script-import': 'warn' });
+                setFiles();
+                program.validate();
+                expect(applyAllFixes(compXml, 'no-redundant-script-import')).to.equal(lines(
+                    '<?xml version="1.0" encoding="utf-8" ?>',
+                    '<component name="comp1" extends="Scene">',
+                    '    <script type="text/brightscript" uri="pkg:/source/lib.brs" />',
+                    '</component>'
+                ));
+            });
+
+            it('offers a code action to remove the import', () => {
+                init({ 'no-redundant-script-import': 'warn' });
+                setFiles();
+                program.validate();
+                const actions = getCodeActions('components/comp1.xml', 2, 50);
+                expect(actions.map(a => a.title)).to.eql([codebehindMessage]);
+                expect(getEdits(actions[0])).to.eql([{
+                    range: util.createRange(2, 0, 3, 0),
+                    newText: ''
+                }]);
+            });
+
+            it('reports an import once when it is both inherited and the codebehind file', () => {
+                init({ 'no-redundant-script-import': 'warn' });
+                program.options.autoImportComponentScript = true;
+                program.setFile('components/comp1.brs', '');
+                program.setFile('components/parent.xml', lines(
+                    '<?xml version="1.0" encoding="utf-8" ?>',
+                    '<component name="ParentScene" extends="Scene">',
+                    '    <script type="text/brightscript" uri="pkg:/components/comp1.brs" />',
+                    '</component>'
+                ));
+                program.setFile('components/comp1.xml', lines(
+                    '<?xml version="1.0" encoding="utf-8" ?>',
+                    '<component name="comp1" extends="ParentScene">',
+                    '    <script type="text/brightscript" uri="pkg:/components/comp1.brs" />',
+                    '</component>'
+                ));
+                program.validate();
+                const diagnostics = getLintDiagnostics('no-redundant-script-import')
+                    .filter(d => d.location.uri.endsWith('comp1.xml'));
+                expect(diagnostics.map(d => d.message)).to.eql([
+                    `Code style: remove script import already imported by ancestor component 'ParentScene'`
+                ]);
+            });
+
+            it('fix-all removes inherited and codebehind imports together', () => {
+                init({ 'no-redundant-script-import': 'warn' });
+                program.options.autoImportComponentScript = true;
+                program.setFile('components/comp1.brs', '');
+                program.setFile('source/lib.brs', '');
+                program.setFile('components/parent.xml', lines(
+                    '<?xml version="1.0" encoding="utf-8" ?>',
+                    '<component name="ParentScene" extends="Scene">',
+                    '    <script type="text/brightscript" uri="pkg:/source/lib.brs" />',
+                    '</component>'
+                ));
+                const child = lines(
+                    '<?xml version="1.0" encoding="utf-8" ?>',
+                    '<component name="comp1" extends="ParentScene">',
+                    '    <script type="text/brightscript" uri="pkg:/components/comp1.brs" />',
+                    '    <script type="text/brightscript" uri="pkg:/source/lib.brs" />',
+                    '</component>'
+                );
+                program.setFile('components/comp1.xml', child);
+                program.validate();
+
+                const fixAll = getCodeActions('components/comp1.xml', 2, 50).find(a => a.title.startsWith('Fix all:'));
+                expect(fixAll).to.not.equal(undefined);
+                expect(getEdits(fixAll)).to.have.length(2);
+                expect(applyAllFixes(child, 'no-redundant-script-import')).to.equal(lines(
+                    '<?xml version="1.0" encoding="utf-8" ?>',
+                    '<component name="comp1" extends="ParentScene">',
+                    '</component>'
+                ));
+            });
+        });
     });
 
     describe('AA style', () => {
@@ -888,8 +1382,8 @@ describe('codeStyle', () => {
                 [],
                 [0],
                 [0, 1],
-                [1, 3],
-                [0, 2],
+                [0, 1],
+                [0, 1],
                 [0],
                 [1],
                 [1]
@@ -906,12 +1400,12 @@ describe('codeStyle', () => {
             });
             const actual = fmtDiagnostics(diagnostics);
             const expected = [
-                `03:LINT3013:Remove optional comma`,
-                `04:LINT3013:Remove optional comma`,
-                `11:LINT3013:Remove optional comma`,
-                `12:LINT3013:Remove optional comma`,
-                `13:LINT3013:Remove optional comma`,
-                `31:LINT3013:Remove optional comma`
+                `03:aa-comma-found:Remove optional comma`,
+                `04:aa-comma-found:Remove optional comma`,
+                `11:aa-comma-found:Remove optional comma`,
+                `12:aa-comma-found:Remove optional comma`,
+                `13:aa-comma-found:Remove optional comma`,
+                `31:aa-comma-found:Remove optional comma`
             ];
             expect(actual).deep.equal(expected);
         });
@@ -926,10 +1420,10 @@ describe('codeStyle', () => {
             });
             const actual = fmtDiagnostics(diagnostics);
             const expected = [
-                `13:LINT3013:Remove optional comma`,
-                `19:LINT3014:Add comma after the expression`,
-                `20:LINT3014:Add comma after the expression`,
-                `31:LINT3013:Remove optional comma`
+                `13:aa-comma-found:Remove optional comma`,
+                `19:missing-aa-comma:Add comma after the expression`,
+                `20:missing-aa-comma:Add comma after the expression`,
+                `31:aa-comma-found:Remove optional comma`
             ];
             expect(actual).deep.equal(expected);
         });
@@ -944,11 +1438,11 @@ describe('codeStyle', () => {
             });
             const actual = fmtDiagnostics(diagnostics);
             const expected = [
-                `05:LINT3014:Add comma after the expression`,
-                `19:LINT3014:Add comma after the expression`,
-                `20:LINT3014:Add comma after the expression`,
-                `21:LINT3014:Add comma after the expression`,
-                `31:LINT3013:Remove optional comma`
+                `05:missing-aa-comma:Add comma after the expression`,
+                `19:missing-aa-comma:Add comma after the expression`,
+                `20:missing-aa-comma:Add comma after the expression`,
+                `21:missing-aa-comma:Add comma after the expression`,
+                `31:aa-comma-found:Remove optional comma`
             ];
             expect(actual).deep.equal(expected);
         });
@@ -976,8 +1470,8 @@ describe('codeStyle', () => {
             `);
             program.validate();
             expectDiagnosticsFmt(program, [
-                '05:LINT3026:Avoid redeclaring identical regular expressions in a loop',
-                '11:LINT3026:Avoid redeclaring identical regular expressions in a loop'
+                '05:no-regex-duplicates:Avoid redeclaring identical regular expressions in a loop',
+                '11:no-regex-duplicates:Avoid redeclaring identical regular expressions in a loop'
             ]);
         });
 
@@ -1014,7 +1508,7 @@ describe('codeStyle', () => {
                 end sub
             `);
             program.validate();
-            expectDiagnosticsFmt(program, ['08:LINT3026:Avoid redeclaring identical regular expressions']);
+            expectDiagnosticsFmt(program, ['08:no-regex-duplicates:Avoid redeclaring identical regular expressions']);
         });
 
 
@@ -1036,14 +1530,17 @@ describe('codeStyle', () => {
                     'color-format': 'quoted-numeric-hex',
                     'color-case': 'upper'
                 });
-                program.setFile(
+                const file = program.setFile(
                     'source/main.bs',
                     `sub init()\n${code}\nend sub`
                 );
                 program.validate();
                 expectDiagnostics(
                     program,
-                    diagnosticCharLocations.map(x => messages.expectedColorCase(util.createRange(1, x[0], 1, x[1])))
+                    diagnosticCharLocations.map(x => ({
+                        ...messages.expectedColorCase(undefined),
+                        location: util.createLocationFromFileRange(file, util.createRange(1, x[0], 1, x[1]))
+                    }))
                 );
             }
             /* eslint-enable no-template-curly-in-string */
@@ -1064,7 +1561,7 @@ describe('codeStyle', () => {
             `);
             program.validate();
             expectDiagnosticsFmt(program, [
-                '03:LINT3020:Code style: File should follow color case'
+                '03:color-case:Code style: File should follow color case'
             ]);
         });
 
@@ -1085,7 +1582,7 @@ describe('codeStyle', () => {
             `);
             program.validate();
             expectDiagnosticsFmt(program, [
-                '05:LINT3020:Code style: File should follow color case'
+                '05:color-case:Code style: File should follow color case'
             ]);
         });
 
@@ -1107,8 +1604,8 @@ describe('codeStyle', () => {
             `);
             program.validate();
             expectDiagnosticsFmt(program, [
-                '04:LINT3020:Code style: File should follow color case',
-                '07:LINT3020:Code style: File should follow color case'
+                '04:color-case:Code style: File should follow color case',
+                '07:color-case:Code style: File should follow color case'
             ]);
         });
 
@@ -1148,9 +1645,9 @@ describe('codeStyle', () => {
             `);
             program.validate();
             expectDiagnosticsFmt(program, [
-                '04:LINT3019:Code style: File should follow color format',
-                '05:LINT3019:Code style: File should follow color format',
-                '06:LINT3019:Code style: File should follow color format'
+                '04:color-format:Code style: File should follow color format',
+                '05:color-format:Code style: File should follow color format',
+                '06:color-format:Code style: File should follow color format'
             ]);
         });
 
@@ -1170,8 +1667,8 @@ describe('codeStyle', () => {
             `);
             program.validate();
             expectDiagnosticsFmt(program, [
-                '03:LINT3023:Code style: File should follow Roku broadcast safe color cert requirement',
-                '06:LINT3023:Code style: File should follow Roku broadcast safe color cert requirement'
+                '03:color-cert-compliant:Code style: File should follow Roku broadcast safe color cert requirement',
+                '06:color-cert-compliant:Code style: File should follow Roku broadcast safe color cert requirement'
             ]);
         });
 
@@ -1214,8 +1711,8 @@ describe('codeStyle', () => {
             `);
             program.validate();
             expectDiagnosticsFmt(program, [
-                '06:LINT3022:Code style: File should follow color alpha defaults rule',
-                '07:LINT3022:Code style: File should follow color alpha defaults rule'
+                '06:color-alpha-defaults:Code style: File should follow color alpha defaults rule',
+                '07:color-alpha-defaults:Code style: File should follow color alpha defaults rule'
             ]);
         });
 
@@ -1240,7 +1737,7 @@ describe('codeStyle', () => {
             `);
             program.validate();
             expectDiagnosticsFmt(program, [
-                '07:LINT3022:Code style: File should follow color alpha defaults rule'
+                '07:color-alpha-defaults:Code style: File should follow color alpha defaults rule'
             ]);
         });
 
@@ -1264,9 +1761,9 @@ describe('codeStyle', () => {
             `);
             program.validate();
             expectDiagnosticsFmt(program, [
-                '04:LINT3021:Code style: File should follow color alpha rule',
-                '06:LINT3021:Code style: File should follow color alpha rule',
-                '07:LINT3021:Code style: File should follow color alpha rule'
+                '04:color-alpha:Code style: File should follow color alpha rule',
+                '06:color-alpha:Code style: File should follow color alpha rule',
+                '07:color-alpha:Code style: File should follow color alpha rule'
             ]);
         });
 
@@ -1290,9 +1787,240 @@ describe('codeStyle', () => {
             `);
             program.validate();
             expectDiagnosticsFmt(program, [
-                '03:LINT3021:Code style: File should follow color alpha rule',
-                '05:LINT3021:Code style: File should follow color alpha rule'
+                '03:color-alpha:Code style: File should follow color alpha rule',
+                '05:color-alpha:Code style: File should follow color alpha rule'
             ]);
+        });
+    });
+
+    describe('name-shadowing', () => {
+        it('detects name shadowings', async () => {
+            const diagnostics = await linter.run({
+                ...project1,
+                files: ['source/name-shadowing.bs'],
+                rules: {
+                    'name-shadowing': 'error'
+                }
+            });
+            expectDiagnosticsFmt(diagnostics, [
+                '15:name-shadowing:Strictness: Class has same name as Class \'TestClass\'',
+                '18:name-shadowing:Strictness: Enum has same name as Enum \'TestEnum\'',
+                '21:name-shadowing:Strictness: Interface has same name as Interface \'TestInterface\'',
+                '24:name-shadowing:Strictness: Const has same name as Const \'TestConst\'',
+                '26:name-shadowing:Strictness: Const has same name as Namespace \'TestNamespace\''
+            ]);
+        });
+
+        it('detects name shadowings across scope', async () => {
+            const diagnostics = await linter.run({
+                ...project1,
+                files: ['source/name-shadowing.bs', 'source/name-shadowing-import.bs'],
+                rules: {
+                    'name-shadowing': 'error'
+                }
+            });
+            expectDiagnosticsFmt(diagnostics, [
+                '02:name-shadowing:Strictness: Class has same name as Class \'TestImportClass\'',
+                '05:name-shadowing:Strictness: Enum has same name as Enum \'TestImportEnum\'',
+                '08:name-shadowing:Strictness: Interface has same name as Interface \'TestImportInterface\'',
+                '11:name-shadowing:Strictness: Const has same name as Const \'TestImportConst\'',
+                '15:name-shadowing:Strictness: Class has same name as Class \'TestClass\'',
+                '18:name-shadowing:Strictness: Enum has same name as Enum \'TestEnum\'',
+                '21:name-shadowing:Strictness: Interface has same name as Interface \'TestInterface\'',
+                '24:name-shadowing:Strictness: Const has same name as Const \'TestConst\'',
+                '26:name-shadowing:Strictness: Const has same name as Namespace \'TestNamespace\''
+
+            ]);
+        });
+
+        it('detects name shadowing function', async () => {
+            const diagnostics = await linter.run({
+                ...project1,
+                files: ['source/name-shadowing-functions.bs'],
+                rules: {
+                    'name-shadowing': 'error'
+                }
+            });
+            expectDiagnosticsFmt(diagnostics, [
+                '02:name-shadowing:Strictness: Const has same name as Function \'TestFunction\'',
+                '03:name-shadowing:Strictness: Const has same name as Global Function \'Lcase\''
+            ]);
+        });
+    });
+
+    describe('type-reassignment', () => {
+        it('detects type reassignment', async () => {
+            const diagnostics = await linter.run({
+                ...project1,
+                files: ['source/type-reassignment.brs'],
+                rules: {
+                    'type-reassignment': 'error'
+                }
+            });
+            expectDiagnosticsFmt(diagnostics, [
+                '12:type-reassignment:Strictness: Reassignment of the type of \'param\' from string to integer',
+                '18:type-reassignment:Strictness: Reassignment of the type of \'value\' from integer to string',
+                '27:type-reassignment:Strictness: Reassignment of the type of \'value\' from integer to dynamic',
+                '53:type-reassignment:Strictness: Reassignment of the type of \'obj\' from integer to roAssociativeArray'
+            ]);
+        });
+
+        it('allows type reassignment with custom types', async () => {
+            const diagnostics = await linter.run({
+                ...project1,
+                files: ['source/type-reassignment-custom.bs'],
+                rules: {
+                    'type-reassignment': 'error'
+                }
+            });
+            expectDiagnosticsFmt(diagnostics, [
+                '30:type-reassignment:Strictness: Reassignment of the type of \'arg\' from Iface1 to roAssociativeArray',
+                '44:type-reassignment:Strictness: Reassignment of the type of \'arg\' from Child to Parent'
+            ]);
+        });
+
+        it('does not crash on a value with no type', async () => {
+            const diagnostics = await linter.run({
+                ...project1,
+                files: ['source/type-reassignment-untyped.bs'],
+                rules: {
+                    'type-reassignment': 'error'
+                }
+            });
+            // the reassignment after the untyped value is still checked
+            expectDiagnosticsFmt(diagnostics.filter(x => x.code === 'type-reassignment'), [
+                '10:type-reassignment:Strictness: Reassignment of the type of \'count\' from integer to string'
+            ]);
+        });
+    });
+
+    describe('prefer-dot-access', () => {
+        function applyAllFixes(src: string): string {
+            const diagnostics = program.getDiagnostics().filter(d => d.code === 'prefer-dot-access');
+            const allChanges = diagnostics.flatMap(d => getFixes(d as any).changes);
+            return applyEdits(src, allChanges);
+        }
+
+        it('is a warning by default', () => {
+            expect(createContext(new Program({})).severity.preferDotAccess).to.eql(DiagnosticSeverity.Warning);
+        });
+
+        it('does nothing when set to off', () => {
+            init({ 'prefer-dot-access': 'off' });
+            program.setFile('source/main.brs', `
+                sub test(node as object)
+                    print node["title"]
+                end sub
+            `);
+            program.validate();
+            expectDiagnosticsFmt(program, []);
+        });
+
+        it('flags string literal keys on gets and sets for any type', () => {
+            init({ 'prefer-dot-access': 'error' });
+            program.setFile('source/main.bs', `
+                sub test(node as roSGNodeContentNode, thing)
+                    aa = {}
+                    print node["title"]
+                    node["title"] = "hello"
+                    aa["key"] = 1
+                    print aa["key"]
+                    print thing["anything"].child
+                end sub
+            `);
+            program.validate();
+            expectDiagnosticsFmt(program, [
+                `04:prefer-dot-access:Code style: use dot access ('.title') instead of bracket access with a string literal`,
+                `05:prefer-dot-access:Code style: use dot access ('.title') instead of bracket access with a string literal`,
+                `06:prefer-dot-access:Code style: use dot access ('.key') instead of bracket access with a string literal`,
+                `07:prefer-dot-access:Code style: use dot access ('.key') instead of bracket access with a string literal`,
+                `08:prefer-dot-access:Code style: use dot access ('.anything') instead of bracket access with a string literal`
+            ]);
+        });
+
+        it('does not flag keys that cannot be written with dot access', () => {
+            init({ 'prefer-dot-access': 'error' });
+            program.setFile('source/main.brs', `
+                sub test(aa as object, key as string)
+                    print aa[key]
+                    print aa["my-key"]
+                    print aa["has space"]
+                    print aa["1abc"]
+                    print aa["name$"]
+                    print aa[""]
+                    print aa[1]
+                    print aa["a" + "b"]
+                end sub
+            `);
+            program.validate();
+            expectDiagnosticsFmt(program, []);
+        });
+
+        it('allows keywords that are valid property names', () => {
+            init({ 'prefer-dot-access': 'error' });
+            program.setFile('source/main.brs', `
+                sub test(aa as object)
+                    print aa["next"]
+                end sub
+            `);
+            program.validate();
+            expectDiagnosticsFmt(program, [
+                `03:prefer-dot-access:Code style: use dot access ('.next') instead of bracket access with a string literal`
+            ]);
+        });
+
+        it('does not flag setting a mixed case key on an associative array, since dot access would lowercase the key', () => {
+            init({ 'prefer-dot-access': 'error' });
+            program.setFile('source/main.brs', `
+                sub test(thing)
+                    aa = {}
+                    aa["camelCase"] = 1
+                    thing["camelCase"] = 1
+                    print aa["camelCase"]
+                end sub
+            `);
+            program.validate();
+            expectDiagnosticsFmt(program, [
+                `06:prefer-dot-access:Code style: use dot access ('.camelCase') instead of bracket access with a string literal`
+            ]);
+        });
+
+        it('flags setting a mixed case key on a node, since node fields are case insensitive', () => {
+            init({ 'prefer-dot-access': 'error' });
+            program.setFile('source/main.brs', `
+                sub test()
+                    node = createObject("roSGNode", "ContentNode")
+                    node["shortDescriptionLine1"] = "hello"
+                end sub
+            `);
+            program.validate();
+            expectDiagnosticsFmt(program, [
+                `04:prefer-dot-access:Code style: use dot access ('.shortDescriptionLine1') instead of bracket access with a string literal`
+            ]);
+        });
+
+        it('fixes to dot access, keeping optional chaining', () => {
+            init({ 'prefer-dot-access': 'error' });
+            const src = `
+                sub test(node as roSGNodeContentNode, aa as object)
+                    print node["title"]
+                    node["title"] = "hello"
+                    print aa?["key"]
+                    print aa?.["key"].child
+                    print aa["outer"]["inner"]
+                end sub
+            `;
+            program.setFile('source/main.bs', src);
+            program.validate();
+            expect(applyAllFixes(src)).to.eql(`
+                sub test(node as roSGNodeContentNode, aa as object)
+                    print node.title
+                    node.title = "hello"
+                    print aa?.key
+                    print aa?.key.child
+                    print aa.outer.inner
+                end sub
+            `);
         });
     });
 
@@ -1636,10 +2364,10 @@ describe('codeStyle', () => {
                 end sub
             `);
             program.validate();
-            const diagnostics = program.getDiagnostics().filter(d => d.code === 'LINT3014');
+            const diagnostics = program.getDiagnostics().filter(d => d.code === 'missing-aa-comma');
             expect(diagnostics).to.have.length(1);
 
-            const actions = getCodeActions('source/main.brs', diagnostics[0].range.start.line);
+            const actions = getCodeActions('source/main.brs', diagnostics[0].location.range.start.line);
             const titles = actions.map(a => a.title);
             expect(titles).to.include('Add comma after the expression');
             expect(titles).to.not.include('Fix all: Add comma after the expression');
@@ -1656,10 +2384,10 @@ describe('codeStyle', () => {
                 end sub
             `);
             program.validate();
-            const diagnostics = program.getDiagnostics().filter(d => d.code === 'LINT3014');
+            const diagnostics = program.getDiagnostics().filter(d => d.code === 'missing-aa-comma');
             expect(diagnostics).to.have.length(2);
 
-            const actions = getCodeActions('source/main.brs', diagnostics[0].range.start.line);
+            const actions = getCodeActions('source/main.brs', diagnostics[0].location.range.start.line);
             expect(actions.map(a => a.title)).to.include('Fix all: Add comma after the expression');
         });
 
@@ -1675,10 +2403,10 @@ describe('codeStyle', () => {
                 end sub
             `);
             program.validate();
-            const diagnostics = program.getDiagnostics().filter(d => d.code === 'LINT3014');
+            const diagnostics = program.getDiagnostics().filter(d => d.code === 'missing-aa-comma');
             expect(diagnostics).to.have.length(3);
 
-            const actions = getCodeActions('source/main.brs', diagnostics[0].range.start.line);
+            const actions = getCodeActions('source/main.brs', diagnostics[0].location.range.start.line);
             const fixAll = actions.find(a => a.title === 'Fix all: Add comma after the expression');
             expect(fixAll).to.not.equal(undefined);
 
@@ -1701,11 +2429,11 @@ describe('codeStyle', () => {
                 end sub
             `);
             program.validate();
-            const diagnostics = program.getDiagnostics().filter(d => d.code === 'LINT3014');
+            const diagnostics = program.getDiagnostics().filter(d => d.code === 'missing-aa-comma');
             expect(diagnostics).to.have.length(4);
 
             // Only request actions at the first diagnostic — cursor is not near q1/q2
-            const actions = getCodeActions('source/main.brs', diagnostics[0].range.start.line);
+            const actions = getCodeActions('source/main.brs', diagnostics[0].location.range.start.line);
             const fixAll = actions.find(a => a.title === 'Fix all: Add comma after the expression');
             expect(fixAll).to.not.equal(undefined);
 

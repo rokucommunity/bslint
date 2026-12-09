@@ -1,23 +1,24 @@
-import { BscFile, BsDiagnostic, FunctionExpression, GroupingExpression, IfStatement, isIfStatement, Position, Range, TokenKind, WhileStatement } from 'brighterscript';
-import { ChangeEntry, comparePos, insertText, replaceText } from '../../textEdit';
+import { BscFile, BsDiagnostic, BsDiagnosticInput, FunctionExpression, GroupingExpression, IfStatement, isIfStatement, isVoidType, Locatable, Position, Range, VoidType, WhileStatement, SymbolTypeFlag, util } from 'brighterscript';
+import { ChangeEntry, getDiagnosticLocation, insertText, replaceText } from '../../textEdit';
 import { CodeStyleError } from './diagnosticMessages';
 import { platform } from 'process';
 
-export function extractFixes(
+export function extractFixes<T extends BsDiagnostic | BsDiagnosticInput>(
+    file: BscFile,
     addFixes: (file: BscFile, changes: ChangeEntry) => void,
-    diagnostics: BsDiagnostic[]
-): BsDiagnostic[] {
+    diagnostics: T[]
+): T[] {
     return diagnostics.filter(diagnostic => {
         const fix = getFixes(diagnostic);
         if (fix) {
-            addFixes(diagnostic.file, fix);
+            addFixes(file, fix);
             return false;
         }
         return true;
     });
 }
 
-export function getFixes(diagnostic: BsDiagnostic): ChangeEntry {
+export function getFixes(diagnostic: BsDiagnostic | BsDiagnosticInput): ChangeEntry {
     switch (diagnostic.code) {
         case CodeStyleError.FunctionKeywordExpected:
             return replaceFunctionTokens(diagnostic, 'function');
@@ -45,112 +46,153 @@ export function getFixes(diagnostic: BsDiagnostic): ChangeEntry {
             return replaceForTerminator(diagnostic, 'end for');
         case CodeStyleError.ForTerminatorNextExpected:
             return replaceForTerminator(diagnostic, 'next');
+        case CodeStyleError.RedundantScriptImport:
+            return removeScriptImport(diagnostic);
+        case CodeStyleError.MissingComponentExtends:
+            return addComponentExtends(diagnostic, 'Group');
+        case CodeStyleError.PreferDotAccess:
+            return replaceWithDotAccess(diagnostic);
         default:
             return null;
     }
 }
 
-function replaceForTerminator(diagnostic: BsDiagnostic, text: string): ChangeEntry {
+function replaceWithDotAccess(diagnostic: BsDiagnostic | BsDiagnosticInput): ChangeEntry {
     return {
         diagnostic,
         changes: [
-            replaceText(diagnostic.range, text)
+            replaceText(getDiagnosticLocation(diagnostic.location).range, diagnostic.data.replacement)
         ]
     };
 }
 
-function addAAComma(diagnostic: BsDiagnostic) {
-    const { range } = diagnostic;
+function removeScriptImport(diagnostic: BsDiagnostic | BsDiagnosticInput): ChangeEntry {
+    const { line } = getDiagnosticLocation(diagnostic.location).range.start;
     return {
         diagnostic,
         changes: [
-            insertText(range.end, ',')
+            replaceText(Range.create(line, 0, line + 1, 0), '')
         ]
     };
 }
 
-function removeAAComma(diagnostic: BsDiagnostic) {
-    const { range } = diagnostic;
+export function addComponentExtends(diagnostic: BsDiagnostic | BsDiagnosticInput, parentName: string): ChangeEntry {
+    const insertPosition: Position = diagnostic.data;
     return {
         diagnostic,
         changes: [
-            replaceText(range, '')
+            insertText(insertPosition, ` extends="${parentName}"`)
         ]
     };
 }
 
-function addConditionGroup(diagnostic: BsDiagnostic) {
+function replaceForTerminator(diagnostic: BsDiagnostic | BsDiagnosticInput, text: string): ChangeEntry {
+    return {
+        diagnostic,
+        changes: [
+            replaceText(getDiagnosticLocation(diagnostic.location)?.range, text)
+        ]
+    };
+}
+
+function addAAComma(diagnostic: BsDiagnostic | BsDiagnosticInput) {
+    const location = getDiagnosticLocation(diagnostic.location);
+    return {
+        diagnostic,
+        changes: [
+            insertText(location.range.end, ',')
+        ]
+    };
+}
+
+function removeAAComma(diagnostic: BsDiagnostic | BsDiagnosticInput) {
+    const location = getDiagnosticLocation(diagnostic.location);
+    return {
+        diagnostic,
+        changes: [
+            replaceText(location.range, '')
+        ]
+    };
+}
+
+function addConditionGroup(diagnostic: BsDiagnostic | BsDiagnosticInput) {
     const stat: IfStatement | WhileStatement = diagnostic.data;
-    const { start, end } = stat.condition.range;
+    const { start, end } = util.getLocation(stat.condition).range;
     return {
         diagnostic,
         changes: [
-            insertText(Position.create(start.line, start.character), '('),
-            insertText(Position.create(end.line, end.character), ')')
+            insertText(start, '('),
+            insertText(end, ')')
         ]
     };
 }
 
-function removeConditionGroup(diagnostic: BsDiagnostic) {
+function removeConditionGroup(diagnostic: BsDiagnostic | BsDiagnosticInput) {
     const stat: (IfStatement | WhileStatement) & { condition: GroupingExpression } = diagnostic.data;
-    const { left, right } = stat.condition.tokens;
-    const spaceBefore = left.leadingWhitespace?.length > 0 ? '' : ' ';
+    const { leftParen, rightParen } = stat.condition.tokens;
+    const spaceBefore = util.getLeadingWhitespace(leftParen).length > 0 ? '' : ' ';
     let spaceAfter = '';
     if (isIfStatement(stat)) {
         spaceAfter = stat.isInline ? ' ' : '';
         if (stat.tokens.then) {
-            spaceAfter = stat.tokens.then.leadingWhitespace?.length > 0 ? '' : ' ';
+            spaceAfter = util.getLeadingWhitespace(stat.tokens.then).length > 0 ? '' : ' ';
         }
     }
     return {
         diagnostic,
         changes: [
-            replaceText(left.range, spaceBefore),
-            replaceText(right.range, spaceAfter)
+            replaceText(util.getLocation(leftParen).range, spaceBefore),
+            replaceText(util.getLocation(rightParen).range, spaceAfter)
         ]
     };
 }
 
-function addThenToken(diagnostic: BsDiagnostic) {
+function addThenToken(diagnostic: BsDiagnostic | BsDiagnosticInput) {
     const stat: IfStatement = diagnostic.data;
-    const { end } = stat.condition.range;
-    // const { start } = stat.thenBranch.range; // TODO: use when Block range bug is fixed
-    const start = stat.thenBranch.statements[0]?.range.start;
-    const space = stat.isInline && comparePos(end, start) === 0 ? ' ' : '';
+    const firstStatement = stat.thenBranch.statements[0];
+    // the condition is directly followed by the first statement (i.e. `if(x)print x`), or there is no statement
+    const space = stat.isInline && (!firstStatement || firstStatement.startPosition === stat.condition.endPosition) ? ' ' : '';
     return {
         diagnostic,
         changes: [
-            insertText(end, ` then${space}`)
+            insertText(util.getLocation(stat.condition).range.end, ` then${space}`)
         ]
     };
 }
 
-function removeThenToken(diagnostic: BsDiagnostic) {
+function removeThenToken(diagnostic: BsDiagnostic | BsDiagnosticInput) {
     const stat: IfStatement = diagnostic.data;
     const { then } = stat.tokens;
-    const { line, character } = then.range.start;
-    const range = Range.create(
-        line, character - (then.leadingWhitespace?.length || 0), line, character + then.text.length
-    );
+    // remove the `then` keyword along with the whitespace before it
+    const thenWithWhitespace: Locatable = {
+        startPosition: then.startPosition - util.getLeadingWhitespace(then).length,
+        endPosition: then.endPosition,
+        sourceInfo: then.sourceInfo
+    };
     return {
         diagnostic,
         changes: [
-            replaceText(range, '')
+            replaceText(util.getLocation(thenWithWhitespace).range, '')
         ]
     };
 }
 
-function replaceFunctionTokens(diagnostic: BsDiagnostic, token: string) {
+function replaceFunctionTokens(diagnostic: BsDiagnostic | BsDiagnosticInput, token: string) {
     const fun: FunctionExpression = diagnostic.data;
-    const space = fun.end?.text.indexOf(' ') > 0 ? ' ' : '';
+    const space = fun.tokens.endFunctionType?.text.indexOf(' ') > 0 ? ' ' : '';
     // sub/function keyword
     const keywordChanges = [
-        replaceText(fun.functionType.range, token),
-        replaceText(fun.end?.range, `end${space}${token}`)
+        replaceText(util.getLocation(fun.tokens.functionType).range, token),
+        replaceText(util.getLocation(fun.tokens.endFunctionType)?.range, `end${space}${token}`)
     ];
     // remove `as void` in case of `sub`
-    const returnChanges = token === 'sub' && fun.returnTypeToken?.kind === TokenKind.Void ? [
-        replaceText(Range.create(fun.rightParen.range.end, fun.returnTypeToken.range.end), '')
+    const returnType = fun.returnTypeExpression?.getType({ flags: SymbolTypeFlag.typetime }) ?? VoidType.instance;
+    const returnChanges = token === 'sub' && fun.returnTypeExpression && isVoidType(returnType) ? [
+        replaceText(util.getLocation({
+            startPosition: fun.tokens.rightParen?.endPosition,
+            endPosition: fun.returnTypeExpression?.endPosition,
+            sourceInfo: fun.returnTypeExpression?.sourceInfo
+        })?.range, '')
     ] : [];
     return {
         diagnostic,
@@ -161,12 +203,12 @@ function replaceFunctionTokens(diagnostic: BsDiagnostic, token: string) {
     };
 }
 
-function addEolLast(diagnostic: BsDiagnostic): ChangeEntry {
+function addEolLast(diagnostic: BsDiagnostic | BsDiagnosticInput): ChangeEntry {
     return {
         diagnostic,
         changes: [
             insertText(
-                diagnostic.range.end,
+                getDiagnosticLocation(diagnostic.location).range.end,
                 // In single line files, the `preferredEol` cannot be determined
                 // e.g: `sub foo() end sub\EOF`
                 diagnostic.data.preferredEol ?? (platform.toString() === 'win32' ? '\r\n' : '\n')
@@ -175,11 +217,11 @@ function addEolLast(diagnostic: BsDiagnostic): ChangeEntry {
     };
 }
 
-function removeEolLast(diagnostic: BsDiagnostic): ChangeEntry {
+function removeEolLast(diagnostic: BsDiagnostic | BsDiagnosticInput): ChangeEntry {
     return {
         diagnostic,
         changes: [
-            replaceText(diagnostic.range, '')
+            replaceText(getDiagnosticLocation(diagnostic.location).range, '')
         ]
     };
 }

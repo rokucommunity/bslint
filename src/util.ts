@@ -4,6 +4,7 @@ import { BsLintConfig, BsLintRules, RuleSeverity, BsLintSeverity } from './index
 import { readFileSync, existsSync } from 'fs';
 import * as path from 'path';
 import { Program, BscFile, DiagnosticSeverity } from 'brighterscript';
+import { DiagnosticMessages } from 'brighterscript/dist/DiagnosticMessages';
 import { applyFixes, ChangeEntry, TextEdit } from './textEdit';
 import { addJob } from './Linter';
 
@@ -12,7 +13,6 @@ export function getDefaultRules(): BsLintConfig['rules'] {
         'assign-all-paths': 'error',
         'unsafe-path-loop': 'error',
         'unsafe-iterators': 'error',
-        'unreachable-code': 'info',
         'case-sensitivity': 'warn',
         'unused-variable': 'warn',
         'unused-parameter': 'warn',
@@ -31,10 +31,24 @@ export function getDefaultRules(): BsLintConfig['rules'] {
         'sorted-imports': 'off',
         'no-assocarray-component-field-type': 'off',
         'no-array-component-field-type': 'off',
+        'name-shadowing': 'off',
+        'type-reassignment': 'off',
         'no-regex-duplicates': 'off',
-        'for-terminator-style': 'end-for'
+        'for-terminator-style': 'end-for',
+        'no-redundant-script-import': 'warn',
+        'missing-component-extends': 'warn',
+        'prefer-dot-access': 'warn'
     };
 }
+
+/**
+ * BrighterScript v1 moved some lint-style diagnostics into bslint rules. Versions of brighterscript
+ * that still emit them already report the problem, so the matching bslint rule should stay quiet.
+ * Exposed as an object so tests can override the check.
+ */
+export const bscCompat = {
+    reportsDiagnostic: (name: string) => name in DiagnosticMessages
+};
 
 export function getDefaultSeverity() {
     return rulesToSeverity(getDefaultRules());
@@ -128,15 +142,15 @@ export function createContext(program: Program): PluginWrapperContext {
         todoPattern: rules['todo-pattern'] ? new RegExp(rules['todo-pattern']) : /TODO|todo|FIXME/,
         globals,
         ignores: (file: BscFile) => {
-            return !file || ignorePatterns.some(pattern => minimatch(file.pathAbsolute, pattern));
+            return !file || ignorePatterns.some(pattern => minimatch(file.srcPath, pattern));
         },
         fix,
         checkUsage,
         addFixes: (file: BscFile, entry: ChangeEntry) => {
-            if (!pendingFixes.has(file.pathAbsolute)) {
-                pendingFixes.set(file.pathAbsolute, entry.changes);
+            if (!pendingFixes.has(file.srcPath)) {
+                pendingFixes.set(file.srcPath, entry.changes);
             } else {
-                pendingFixes.get(file.pathAbsolute).push(...entry.changes);
+                pendingFixes.get(file.srcPath).push(...entry.changes);
             }
         },
         applyFixes: () => addJob(applyFixes(fix, pendingFixes)),
@@ -147,7 +161,6 @@ export function createContext(program: Program): PluginWrapperContext {
 function rulesToSeverity(rules: BsLintConfig['rules']) {
     return {
         assignAllPath: ruleToSeverity(rules['assign-all-paths']),
-        unreachableCode: ruleToSeverity(rules['unreachable-code']),
         unsafePathLoop: ruleToSeverity(rules['unsafe-path-loop']),
         unsafeIterators: ruleToSeverity(rules['unsafe-iterators']),
         caseSensitivity: ruleToSeverity(rules['case-sensitivity']),
@@ -173,8 +186,13 @@ function rulesToSeverity(rules: BsLintConfig['rules']) {
         colorCertCompliant: rules['color-cert'],
         noAssocarrayComponentFieldType: ruleToSeverity(rules['no-assocarray-component-field-type']),
         noArrayComponentFieldType: ruleToSeverity(rules['no-array-component-field-type']),
+        nameShadowing: ruleToSeverity(rules['name-shadowing']),
+        typeReassignment: ruleToSeverity(rules['type-reassignment']),
         noRegexDuplicates: ruleToSeverity(rules['no-regex-duplicates']),
-        forTerminatorStyle: rules['for-terminator-style']
+        forTerminatorStyle: rules['for-terminator-style'],
+        noRedundantScriptImport: ruleToSeverity(rules['no-redundant-script-import']),
+        missingComponentExtends: ruleToSeverity(rules['missing-component-extends']),
+        preferDotAccess: ruleToSeverity(rules['prefer-dot-access'])
     };
 }
 
