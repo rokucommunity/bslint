@@ -164,6 +164,89 @@ describe('trackCodeFlow', () => {
         });
     });
 
+    describe('alias statements', () => {
+        const uninit = () => fmtDiagnostics(program.getDiagnostics()).filter(d => d.includes('uninitialized-variable'));
+
+        it('does not flag alias names read in namespace functions, subs, or as the root of a dotted call', () => {
+            program.setFile('source/main.bs', `
+                alias utilAlias = util
+
+                namespace util
+                    function double(x as integer) as integer
+                        return x * 2
+                    end function
+                end namespace
+
+                namespace net
+                    function useAlias() as integer
+                        return utilAlias.double(2)
+                    end function
+
+                    function getAlias()
+                        return utilAlias
+                    end function
+                end namespace
+
+                sub main()
+                    print net.useAlias()
+                    print utilAlias.double(3)
+                    x = utilAlias
+                    print x
+                end sub
+            `);
+            program.validate();
+            expect(uninit()).deep.equal([]);
+        });
+
+        it('still flags the alias name in another file of the same scope that does not declare it', () => {
+            program.setFile('source/a.bs', `
+                alias utilAlias = util
+
+                namespace util
+                    function double(x as integer) as integer
+                        return x * 2
+                    end function
+                end namespace
+
+                sub useInA()
+                    print utilAlias.double(2)
+                end sub
+            `);
+            program.setFile('source/b.bs', `
+                sub useInB()
+                    print utilAlias
+                end sub
+            `);
+            program.validate();
+            const diagnostics = program.getDiagnostics().filter(d => d.code === 'uninitialized-variable');
+            expect(diagnostics.map(d => d.location?.uri.replace(/\\/g, '/').split('/').pop())).deep.equal(['b.bs']);
+        });
+
+        it('treats a local assignment that shadows the alias name with normal tracking', () => {
+            program.setFile('source/main.bs', `
+                alias utilAlias = util
+
+                namespace util
+                    function double(x as integer) as integer
+                        return x * 2
+                    end function
+                end namespace
+
+                sub main(flag as boolean)
+                    if flag
+                        utilAlias = 1
+                    end if
+                    print utilAlias
+                end sub
+            `);
+            program.validate();
+            const actual = fmtDiagnostics(program.getDiagnostics()).filter(d => d.includes('utilAlias'));
+            expect(actual).deep.equal([
+                `14:unsafe-initialization:Not all the code paths assign 'utilAlias'`
+            ]);
+        });
+    });
+
     describe('removes uninitialized var diagnostics after dependent code updates', () => {
         it('after fixing uninitialized var', () => {
             program.setFile('components/Comp.xml', `<?xml version="1.0" encoding="utf-8" ?>
