@@ -169,7 +169,8 @@ Default rules:
         "no-array-component-field-type": "off",
         "no-regex-duplicates": "off",
         "no-redundant-script-import": "warn",
-        "missing-component-extends": "warn"
+        "missing-component-extends": "warn",
+        "prefer-dot-access": "warn"
     }
 }
 ```
@@ -283,6 +284,18 @@ Default rules:
 -   `missing-component-extends`: flags a `<component>` with no `extends` attribute. Roku defaults it to `Group`, but stating it explicitly is clearer. The fix adds `extends="Group"`; the editor also offers `Task` and `ContentNode`. Replaces brighterscript's `missing-extends-attribute` diagnostic, which brighterscript v1 removed (`error | warn | info | off`, **default: `warn`**)
 
     These rules stay quiet on brighterscript versions that still report these diagnostics themselves, so nothing is reported twice.
+
+-   `prefer-dot-access`: flags bracket access with a string literal key that could be written with a dot, on any type (nodes, associative arrays, etc). Dot access is easier to read, and for typed values brighterscript validates it and offers completions. The fix rewrites `obj["key"]` to `obj.key` (and `obj?["key"]` to `obj?.key`) (`error | warn | info | off`, **default: `warn`**)
+
+    ```brighterscript
+    print node["title"]      ' flagged: use node.title
+    node["title"] = "Hello"  ' flagged: use node.title = "Hello"
+    print node[fieldName]    ' not flagged: the key is a variable
+    print aa["my-key"]       ' not flagged: not a valid property name
+    aa["camelCase"] = 1      ' not flagged, see below
+    ```
+
+    Setting an associative array key with dot access lowercases the key (`aa.camelCase = 1` stores `"camelcase"`), but bracket access keeps its case. So setting a key that has uppercase letters is only flagged when the value is known to be a node, because node field names ignore case.
 
 ### Strictness rules
 

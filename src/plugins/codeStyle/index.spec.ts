@@ -52,6 +52,7 @@ describe('codeStyle', () => {
                 'color-cert': 'off',
                 'no-regex-duplicates': 'off',
                 'for-terminator-style': 'off',
+                'prefer-dot-access': 'off',
                 ...(rules ?? {})
             }
         } as BsLintConfig);
@@ -1890,6 +1891,136 @@ describe('codeStyle', () => {
             expectDiagnosticsFmt(diagnostics.filter(x => x.code === 'type-reassignment'), [
                 '10:type-reassignment:Strictness: Reassignment of the type of \'count\' from integer to string'
             ]);
+        });
+    });
+
+    describe('prefer-dot-access', () => {
+        function applyAllFixes(src: string): string {
+            const diagnostics = program.getDiagnostics().filter(d => d.code === 'prefer-dot-access');
+            const allChanges = diagnostics.flatMap(d => getFixes(d as any).changes);
+            return applyEdits(src, allChanges);
+        }
+
+        it('is a warning by default', () => {
+            expect(createContext(new Program({})).severity.preferDotAccess).to.eql(DiagnosticSeverity.Warning);
+        });
+
+        it('does nothing when set to off', () => {
+            init({ 'prefer-dot-access': 'off' });
+            program.setFile('source/main.brs', `
+                sub test(node as object)
+                    print node["title"]
+                end sub
+            `);
+            program.validate();
+            expectDiagnosticsFmt(program, []);
+        });
+
+        it('flags string literal keys on gets and sets for any type', () => {
+            init({ 'prefer-dot-access': 'error' });
+            program.setFile('source/main.bs', `
+                sub test(node as roSGNodeContentNode, thing)
+                    aa = {}
+                    print node["title"]
+                    node["title"] = "hello"
+                    aa["key"] = 1
+                    print aa["key"]
+                    print thing["anything"].child
+                end sub
+            `);
+            program.validate();
+            expectDiagnosticsFmt(program, [
+                `04:prefer-dot-access:Code style: use dot access ('.title') instead of bracket access with a string literal`,
+                `05:prefer-dot-access:Code style: use dot access ('.title') instead of bracket access with a string literal`,
+                `06:prefer-dot-access:Code style: use dot access ('.key') instead of bracket access with a string literal`,
+                `07:prefer-dot-access:Code style: use dot access ('.key') instead of bracket access with a string literal`,
+                `08:prefer-dot-access:Code style: use dot access ('.anything') instead of bracket access with a string literal`
+            ]);
+        });
+
+        it('does not flag keys that cannot be written with dot access', () => {
+            init({ 'prefer-dot-access': 'error' });
+            program.setFile('source/main.brs', `
+                sub test(aa as object, key as string)
+                    print aa[key]
+                    print aa["my-key"]
+                    print aa["has space"]
+                    print aa["1abc"]
+                    print aa["name$"]
+                    print aa[""]
+                    print aa[1]
+                    print aa["a" + "b"]
+                end sub
+            `);
+            program.validate();
+            expectDiagnosticsFmt(program, []);
+        });
+
+        it('allows keywords that are valid property names', () => {
+            init({ 'prefer-dot-access': 'error' });
+            program.setFile('source/main.brs', `
+                sub test(aa as object)
+                    print aa["next"]
+                end sub
+            `);
+            program.validate();
+            expectDiagnosticsFmt(program, [
+                `03:prefer-dot-access:Code style: use dot access ('.next') instead of bracket access with a string literal`
+            ]);
+        });
+
+        it('does not flag setting a mixed case key on an associative array, since dot access would lowercase the key', () => {
+            init({ 'prefer-dot-access': 'error' });
+            program.setFile('source/main.brs', `
+                sub test(thing)
+                    aa = {}
+                    aa["camelCase"] = 1
+                    thing["camelCase"] = 1
+                    print aa["camelCase"]
+                end sub
+            `);
+            program.validate();
+            expectDiagnosticsFmt(program, [
+                `06:prefer-dot-access:Code style: use dot access ('.camelCase') instead of bracket access with a string literal`
+            ]);
+        });
+
+        it('flags setting a mixed case key on a node, since node fields are case insensitive', () => {
+            init({ 'prefer-dot-access': 'error' });
+            program.setFile('source/main.brs', `
+                sub test()
+                    node = createObject("roSGNode", "ContentNode")
+                    node["shortDescriptionLine1"] = "hello"
+                end sub
+            `);
+            program.validate();
+            expectDiagnosticsFmt(program, [
+                `04:prefer-dot-access:Code style: use dot access ('.shortDescriptionLine1') instead of bracket access with a string literal`
+            ]);
+        });
+
+        it('fixes to dot access, keeping optional chaining', () => {
+            init({ 'prefer-dot-access': 'error' });
+            const src = `
+                sub test(node as roSGNodeContentNode, aa as object)
+                    print node["title"]
+                    node["title"] = "hello"
+                    print aa?["key"]
+                    print aa?.["key"].child
+                    print aa["outer"]["inner"]
+                end sub
+            `;
+            program.setFile('source/main.bs', src);
+            program.validate();
+            expect(applyAllFixes(src)).to.eql(`
+                sub test(node as roSGNodeContentNode, aa as object)
+                    print node.title
+                    node.title = "hello"
+                    print aa?.key
+                    print aa?.key.child
+                    print aa.outer.inner
+                end sub
+            `);
         });
     });
 

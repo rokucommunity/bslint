@@ -50,9 +50,20 @@ export function getFixes(diagnostic: BsDiagnostic | BsDiagnosticInput): ChangeEn
             return removeScriptImport(diagnostic);
         case CodeStyleError.MissingComponentExtends:
             return addComponentExtends(diagnostic, 'Group');
+        case CodeStyleError.PreferDotAccess:
+            return replaceWithDotAccess(diagnostic);
         default:
             return null;
     }
+}
+
+function replaceWithDotAccess(diagnostic: BsDiagnostic | BsDiagnosticInput): ChangeEntry {
+    return {
+        diagnostic,
+        changes: [
+            replaceText(getDiagnosticLocation(diagnostic.location).range, diagnostic.data.replacement)
+        ]
+    };
 }
 
 function removeScriptImport(diagnostic: BsDiagnostic | BsDiagnosticInput): ChangeEntry {
