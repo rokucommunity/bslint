@@ -6,6 +6,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 
+## [0.8.48](https://github.com/rokucommunity/bslint/compare/0.8.47...v0.8.48) - 2026-12-10
+### Changed
+ - docs: fix typos in README ([#251](https://github.com/rokucommunity/bslint/pull/251))
+ - Security enhancements ([#234](https://github.com/rokucommunity/bslint/pull/234), [#242](https://github.com/rokucommunity/bslint/pull/242), [#247](https://github.com/rokucommunity/bslint/pull/247))
+ - upgrade to [brighterscript@0.73.8](https://github.com/rokucommunity/brighterscript/blob/v0.73.8/CHANGELOG.md#0738---2026-10-22). Notable changes since 0.73.7:
+     - Fix "Maximum call stack size exceeded" when transpiling very large classes and blocks ([#1937](https://github.com/rokucommunity/brighterscript/pull/1937))
+### Fixed
+ - Fix uninitialised var false positive for shorthand calls in nested namespaces ([#245](https://github.com/rokucommunity/bslint/pull/245))
+
+
+
 ## [0.8.47](https://github.com/rokucommunity/bslint/compare/0.8.46...v0.8.47) - 2026-10-16
 ### Changed
  - Security enhancements ([#206](https://github.com/rokucommunity/bslint/pull/206), [#218](https://github.com/rokucommunity/bslint/pull/218), [#221](https://github.com/rokucommunity/bslint/pull/221), [#223](https://github.com/rokucommunity/bslint/pull/223))
