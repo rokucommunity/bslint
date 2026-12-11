@@ -12,15 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
  - upgrade to [brighterscript@0.73.9](https://github.com/rokucommunity/brighterscript/blob/v0.73.9/CHANGELOG.md#0739---2026-12-11). Notable changes since 0.73.8:
      - Security enhancements ([#1951](https://github.com/rokucommunity/brighterscript/pull/1951), [#1955](https://github.com/rokucommunity/brighterscript/pull/1955), [#1974](https://github.com/rokucommunity/brighterscript/pull/1974), [#2014](https://github.com/rokucommunity/brighterscript/pull/2014))
      - Give `AND` higher precedence than OR in the parser ([#1999](https://github.com/rokucommunity/brighterscript/pull/1999))
-     - docs: Added a docs website ([#1991](https://github.com/rokucommunity/brighterscript/pull/1991), [#2001](https://github.com/rokucommunity/brighterscript/pull/2001))
      - Short-circuit indexed and xml attribute gets in `??` and ternary ([#1984](https://github.com/rokucommunity/brighterscript/pull/1984))
      - Scrape roku docs from the dev-doc gitlab repo ([#1981](https://github.com/rokucommunity/brighterscript/pull/1981))
      - Respect `--project` path when running `bsc --init` (#1941) ([#1957](https://github.com/rokucommunity/brighterscript/pull/1957))
      - Prevent self-named namespaced const from resolving to itself in hover and definition (#1940) ([#1949](https://github.com/rokucommunity/brighterscript/pull/1949))
-     - Honor `.git/info/exclude` when filtering LSP paths ([#1943](https://github.com/rokucommunity/brighterscript/pull/1943))
-     - upgrade to [roku-deploy@3.18.5](https://github.com/rokucommunity/roku-deploy/blob/v3.18.5/CHANGELOG.md#3185---2026-12-11). Notable changes since 3.18.4:
-         - Security enhancements ([#399](https://github.com/rokucommunity/roku-deploy/pull/399), [#401](https://github.com/rokucommunity/roku-deploy/pull/401), [#430](https://github.com/rokucommunity/roku-deploy/pull/430), [#439](https://github.com/rokucommunity/roku-deploy/pull/439), [#444](https://github.com/rokucommunity/roku-deploy/pull/444), [#460](https://github.com/rokucommunity/roku-deploy/pull/460), [#474](https://github.com/rokucommunity/roku-deploy/pull/474), [#480](https://github.com/rokucommunity/roku-deploy/pull/480))
-         - fix: ignore commented manifest lines and preserve them when rewriting ([#477](https://github.com/rokucommunity/roku-deploy/pull/477))
 
 
 
