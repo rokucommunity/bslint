@@ -6,6 +6,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 
+## [0.8.49](https://github.com/rokucommunity/bslint/compare/0.8.48...v0.8.49) - 2026-12-11
+### Changed
+ - Security enhancements ([#255](https://github.com/rokucommunity/bslint/pull/255))
+ - upgrade to [brighterscript@0.73.9](https://github.com/rokucommunity/brighterscript/blob/v0.73.9/CHANGELOG.md#0739---2026-12-11). Notable changes since 0.73.8:
+     - Security enhancements ([#1951](https://github.com/rokucommunity/brighterscript/pull/1951), [#1955](https://github.com/rokucommunity/brighterscript/pull/1955), [#1974](https://github.com/rokucommunity/brighterscript/pull/1974), [#2014](https://github.com/rokucommunity/brighterscript/pull/2014))
+     - Give `AND` higher precedence than OR in the parser ([#1999](https://github.com/rokucommunity/brighterscript/pull/1999))
+     - Short-circuit indexed and xml attribute gets in `??` and ternary ([#1984](https://github.com/rokucommunity/brighterscript/pull/1984))
+     - Scrape roku docs from the dev-doc gitlab repo ([#1981](https://github.com/rokucommunity/brighterscript/pull/1981))
+     - Respect `--project` path when running `bsc --init` (#1941) ([#1957](https://github.com/rokucommunity/brighterscript/pull/1957))
+     - Prevent self-named namespaced const from resolving to itself in hover and definition (#1940) ([#1949](https://github.com/rokucommunity/brighterscript/pull/1949))
+
+
+
 ## [0.8.48](https://github.com/rokucommunity/bslint/compare/0.8.47...v0.8.48) - 2026-12-10
 ### Changed
  - docs: fix typos in README ([#251](https://github.com/rokucommunity/bslint/pull/251))
