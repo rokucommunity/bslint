@@ -6,6 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 
+## [0.8.50](https://github.com/rokucommunity/bslint/compare/0.8.49...v0.8.50) - 2026-12-15
+### Changed
+ - upgrade to [brighterscript@0.73.10](https://github.com/rokucommunity/brighterscript/blob/v0.73.10/CHANGELOG.md#07310---2026-12-15). Notable changes since 0.73.9:
+     - Log worker thread errors instead of crashing the host process ([#2021](https://github.com/rokucommunity/brighterscript/pull/2021))
+
+
+
 ## [0.8.49](https://github.com/rokucommunity/bslint/compare/0.8.48...v0.8.49) - 2026-12-11
 ### Changed
  - Security enhancements ([#255](https://github.com/rokucommunity/bslint/pull/255))
