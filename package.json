@@ -35,7 +35,7 @@
     "url": "https://github.com/rokucommunity/bslint"
   },
   "dependencies": {
-    "brighterscript": "^1.0.0-alpha.49",
+    "brighterscript": "https://github.com/rokucommunity/brighterscript/releases/download/v0.0.0-packages/brighterscript-1.0.0-alpha.59-bsc-factory.20261217191131.tgz",
     "coveralls-next": "^4.2.0",
     "fs-extra": "^10.0.0",
     "jsonc-parser": "^2.3.0",
