@@ -1,4 +1,4 @@
-import { BsDiagnostic, BrsFile, OnGetCodeActionsEvent, Statement, EmptyStatement, FunctionExpression, isForEachStatement, isForStatement, isIfStatement, isWhileStatement, createStackedVisitor, isBrsFile, isStatement, isExpression, WalkMode, isTryCatchStatement, isCatchStatement, CompilerPlugin, AfterScopeValidateEvent, AfterFileValidateEvent, util, isFunctionExpression, InternalWalkMode, isConditionalCompileStatement } from 'brighterscript';
+import { BsDiagnostic, BrsFile, OnGetCodeActionsEvent, Statement, FunctionExpression, isForEachStatement, isForStatement, isIfStatement, isWhileStatement, createStackedVisitor, isBrsFile, isStatement, isExpression, WalkMode, isTryCatchStatement, isCatchStatement, CompilerPlugin, AfterScopeValidateEvent, AfterFileValidateEvent, util, isFunctionExpression, InternalWalkMode, isConditionalCompileStatement } from 'brighterscript';
 import { PluginContext } from '../../util';
 import { createReturnLinter } from './returnTracking';
 import { createVarLinter, resetVarContext, runDeferredValidation } from './varTracking';
@@ -80,6 +80,7 @@ export default class TrackCodeFlow implements CompilerPlugin {
         if (!isBrsFile(file) || this.lintContext.ignores(file)) {
             return;
         }
+        const { brs } = (event as any).program.factory.ast;
         let diagnostics: BsDiagnostic[] = [];
 
         resetVarContext(file);
@@ -97,7 +98,7 @@ export default class TrackCodeFlow implements CompilerPlugin {
                 conditionalCompiles: undefined
             };
             let curr: StatementInfo = {
-                stat: new EmptyStatement()
+                stat: brs.createEmptyStatement()
             };
             const returnLinter = createReturnLinter(this.lintContext, file, fun, state, diagnostics);
             const varLinter = createVarLinter(this.lintContext, file, fun, state, diagnostics);
