@@ -1,6 +1,6 @@
 import * as fs from 'fs';
 import { expect } from 'chai';
-import { AALiteralExpression, AssignmentStatement, ParseMode, Parser, Program, util } from 'brighterscript';
+import { AALiteralExpression, AssignmentStatement, DiagnosticSeverity, ParseMode, Parser, Program, util } from 'brighterscript';
 import Linter from '../../Linter';
 import CodeStyle, { collectWrappingAAMembersIndexes } from './index';
 import bslintFactory, { BsLintConfig } from '../../index';
@@ -53,6 +53,7 @@ describe('codeStyle', () => {
                 'color-cert': 'off',
                 'no-regex-duplicates': 'off',
                 'for-terminator-style': 'off',
+                'no-xml-preamble': 'off',
                 ...(rules ?? {})
             }
         } as BsLintConfig);
@@ -1617,6 +1618,193 @@ describe('codeStyle', () => {
             const actualSrc = fs.readFileSync(`${project1.rootDir}/source/eol-last-temp.brs`).toString();
             const expectedSrc = fs.readFileSync(`${project1.rootDir}/source/no-eol-last.brs`).toString();
             expect(actualSrc).to.equal(expectedSrc);
+        });
+    });
+
+    describe('no-xml-preamble', () => {
+        function applyAllFixes(src: string, code: string): string {
+            const diagnostics = program.getDiagnostics().filter(d => d.code === code);
+            const allChanges = diagnostics.flatMap(d => getFixes(d as any).changes);
+            return applyEdits(src, allChanges);
+        }
+
+        it('does not flag XML preamble when rule is off by default', () => {
+            init();
+            program.setFile('components/TestComponent.xml', [
+                '<?xml version="1.0" encoding="utf-8" ?>',
+                '<component name="TestComponent" extends="Group">',
+                '</component>'
+            ].join('\n'));
+            program.validate();
+            expectDiagnosticsFmt(program, []);
+        });
+
+        it('flags XML preamble in component files with configured severity and exact prolog range', () => {
+            const cases: Array<['error' | 'warn' | 'info', DiagnosticSeverity]> = [
+                ['error', DiagnosticSeverity.Error],
+                ['warn', DiagnosticSeverity.Warning],
+                ['info', DiagnosticSeverity.Information]
+            ];
+
+            for (const [ruleValue, expectedSeverity] of cases) {
+                init({ 'no-xml-preamble': ruleValue });
+                const prolog = '<?xml version="1.0" encoding="utf-8" ?>';
+                program.setFile('components/TestComponent.xml', `${prolog}\n<component name="TestComponent" extends="Group">\n</component>\n`);
+                program.validate();
+
+                expectDiagnosticsFmt(program, [
+                    '01:LINT3030:Code style: Avoid using XML preamble in component files'
+                ]);
+
+                const [diagnostic] = program.getDiagnostics().filter(d => d.code === 'LINT3030');
+                expect(diagnostic.severity).to.equal(expectedSeverity);
+                expect(diagnostic.range).to.deep.equal({
+                    start: { line: 0, character: 0 },
+                    end: { line: 0, character: prolog.length }
+                });
+            }
+        });
+
+        it('does not flag component files without an XML preamble', () => {
+            init({ 'no-xml-preamble': 'error' });
+            program.setFile('components/TestComponent.xml', [
+                '<component name="TestComponent" extends="Group">',
+                '</component>'
+            ].join('\n'));
+            program.validate();
+            expectDiagnosticsFmt(program, []);
+        });
+
+        it('does not flag non-component XML files with an XML preamble', () => {
+            init({ 'no-xml-preamble': 'error' });
+            program.setFile('components/NonComponent.xml', [
+                '<?xml version="1.0" encoding="utf-8" ?>',
+                '<foo>',
+                '</foo>'
+            ].join('\n'));
+            program.validate();
+            const lint3030 = program.getDiagnostics().filter(d => d.code === 'LINT3030');
+            expect(lint3030).to.have.length(0);
+        });
+
+        it('flags multiline XML preambles across the full prolog range', () => {
+            init({ 'no-xml-preamble': 'error' });
+            const src = [
+                '<?xml',
+                '    version="1.0"',
+                '    encoding="utf-8" ?>',
+                '<component name="TestComponent" extends="Group">',
+                '</component>'
+            ].join('\n');
+            program.setFile('components/TestComponent.xml', src);
+            program.validate();
+
+            expectDiagnosticsFmt(program, [
+                '01:LINT3030:Code style: Avoid using XML preamble in component files'
+            ]);
+
+            const [diagnostic] = program.getDiagnostics().filter(d => d.code === 'LINT3030');
+            expect(diagnostic.range).to.deep.equal({
+                start: { line: 0, character: 0 },
+                end: { line: 2, character: '    encoding="utf-8" ?>'.length }
+            });
+        });
+
+        it('fix removes single-line XML preamble and its LF newline cleanly', () => {
+            init({ 'no-xml-preamble': 'error' });
+            const src = [
+                '<?xml version="1.0" encoding="utf-8" ?>',
+                '<component name="TestComponent" extends="Group">',
+                '</component>'
+            ].join('\n');
+            program.setFile('components/TestComponent.xml', src);
+            program.validate();
+
+            const fixed = applyAllFixes(src, 'LINT3030');
+            expect(fixed).to.equal([
+                '<component name="TestComponent" extends="Group">',
+                '</component>'
+            ].join('\n'));
+        });
+
+        it('fix removes single-line XML preamble with trailing spaces and LF cleanly', () => {
+            init({ 'no-xml-preamble': 'error' });
+            const src = [
+                '<?xml version="1.0" encoding="utf-8" ?>   ',
+                '<component name="TestComponent" extends="Group">',
+                '</component>'
+            ].join('\n');
+            program.setFile('components/TestComponent.xml', src);
+            program.validate();
+
+            const fixed = applyAllFixes(src, 'LINT3030');
+            expect(fixed).to.equal([
+                '<component name="TestComponent" extends="Group">',
+                '</component>'
+            ].join('\n'));
+        });
+
+        it('fix removes single-line XML preamble and its CRLF newline cleanly', () => {
+            init({ 'no-xml-preamble': 'error' });
+            const src = [
+                '<?xml version="1.0" encoding="utf-8" ?>',
+                '<component name="TestComponent" extends="Group">',
+                '</component>'
+            ].join('\r\n');
+            program.setFile('components/TestComponent.xml', src);
+            program.validate();
+
+            const fixed = applyAllFixes(src, 'LINT3030');
+            expect(fixed).to.equal([
+                '<component name="TestComponent" extends="Group">',
+                '</component>'
+            ].join('\r\n'));
+        });
+
+        it('fix removes only the prolog when component tag is on the same line', () => {
+            init({ 'no-xml-preamble': 'error' });
+            const src = '<?xml version="1.0" encoding="utf-8" ?><component name="TestComponent" extends="Group"></component>\n';
+            program.setFile('components/TestComponent.xml', src);
+            program.validate();
+
+            const fixed = applyAllFixes(src, 'LINT3030');
+            expect(fixed).to.equal('<component name="TestComponent" extends="Group"></component>\n');
+        });
+
+        it('fix removes multiline XML preamble and its trailing newline cleanly', () => {
+            init({ 'no-xml-preamble': 'error' });
+            const src = [
+                '<?xml',
+                '    version="1.0"',
+                '    encoding="utf-8" ?>',
+                '<component name="TestComponent" extends="Group">',
+                '</component>'
+            ].join('\n');
+            program.setFile('components/TestComponent.xml', src);
+            program.validate();
+
+            const fixed = applyAllFixes(src, 'LINT3030');
+            expect(fixed).to.equal([
+                '<component name="TestComponent" extends="Group">',
+                '</component>'
+            ].join('\n'));
+        });
+
+        it('offers a QuickFix code action for LINT3030', () => {
+            init({ 'no-xml-preamble': 'error' });
+            program.setFile('components/TestComponent.xml', [
+                '<?xml version="1.0" encoding="utf-8" ?>',
+                '<component name="TestComponent" extends="Group">',
+                '</component>'
+            ].join('\n'));
+            program.validate();
+
+            const diagnostics = program.getDiagnostics().filter(d => d.code === 'LINT3030');
+            expect(diagnostics).to.have.length(1);
+
+            const range = { start: { line: 0, character: 0 }, end: { line: 0, character: 999 } } as any;
+            const actions = program.getCodeActions('components/TestComponent.xml', range);
+            expect(actions.map(a => a.title)).to.include('Code style: Avoid using XML preamble in component files');
         });
     });
 

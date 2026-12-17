@@ -32,7 +32,8 @@ export function getDefaultRules(): BsLintConfig['rules'] {
         'no-assocarray-component-field-type': 'off',
         'no-array-component-field-type': 'off',
         'no-regex-duplicates': 'off',
-        'for-terminator-style': 'end-for'
+        'for-terminator-style': 'end-for',
+        'no-xml-preamble': 'off'
     };
 }
 
@@ -174,7 +175,8 @@ function rulesToSeverity(rules: BsLintConfig['rules']) {
         noAssocarrayComponentFieldType: ruleToSeverity(rules['no-assocarray-component-field-type']),
         noArrayComponentFieldType: ruleToSeverity(rules['no-array-component-field-type']),
         noRegexDuplicates: ruleToSeverity(rules['no-regex-duplicates']),
-        forTerminatorStyle: rules['for-terminator-style']
+        forTerminatorStyle: rules['for-terminator-style'],
+        noXmlPreamble: ruleToSeverity(rules['no-xml-preamble'])
     };
 }
 

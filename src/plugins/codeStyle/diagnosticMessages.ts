@@ -29,7 +29,8 @@ export enum CodeStyleError {
     NoRegexDuplicates = 'LINT3026',
     ForTerminatorEndForExpected = 'LINT3027',
     ForTerminatorNextExpected = 'LINT3028',
-    UnsortedImport = 'LINT3029'
+    UnsortedImport = 'LINT3029',
+    NoXmlPreamble = 'LINT3030'
 }
 
 const CS = 'Code style:';
@@ -253,6 +254,13 @@ export const messages = {
         code: CodeStyleError.UnsortedImport,
         source: 'bslint',
         message: `${CS} imports should be sorted alphabetically within their group`,
+        range
+    }),
+    noXmlPreamble: (range: Range, severity: DiagnosticSeverity) => ({
+        severity: severity,
+        code: CodeStyleError.NoXmlPreamble,
+        source: 'bslint',
+        message: `${CS} Avoid using XML preamble in component files`,
         range
     })
 };
