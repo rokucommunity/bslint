@@ -451,4 +451,21 @@ describe('trackCodeFlow', () => {
             );
         });
     });
+    it('does not flag loop-carried reassignment as unused (issue #100)', () => {
+        program.setFile('source/main.brs', `
+            sub main()
+                j = 0
+                while true
+                    j += 1
+                    if j > 10
+                        j = 0
+                    end if
+                end while
+            end sub
+        `);
+        program.validate();
+        const unused = program.getDiagnostics().filter(d => d.code === VarLintError.UnusedVariable);
+        expect(unused).to.eql([]);
+    });
+
 });

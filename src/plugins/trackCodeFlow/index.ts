@@ -19,6 +19,8 @@ export interface StatementInfo {
     branches?: number;
     returns?: boolean;
     narrows?: NarrowingInfo[];
+    /** Variable names read while this statement block was active. */
+    reads?: Set<string>;
 }
 
 export enum VarRestriction {

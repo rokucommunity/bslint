@@ -246,11 +246,17 @@ export function createVarLinter(
                 }
             });
         }
+        // propagate expression reads to parent so enclosing loops see them
+        if (closed.reads?.size) {
+            const parentReads = parent.reads ?? new Set<string>();
+            parent.reads = parentReads;
+            closed.reads.forEach(name => parentReads.add(name));
+        }
         // move locals to parent
         const isLoop = isForStatement(closed.stat) || isForEachStatement(closed.stat) || isWhileStatement(closed.stat);
         if (!parent.locals) {
             if (isLoop) {
-                locals.forEach(markLoopCarriedLocalUsed);
+                locals.forEach(local => markLoopCarriedLocalUsed(local, closed));
             }
             parent.locals = locals;
         } else {
@@ -274,18 +280,21 @@ export function createVarLinter(
                     local.restriction = parentLocal.restriction;
                 }
                 if (isLoop) {
-                    markLoopCarriedLocalUsed(local);
+                    markLoopCarriedLocalUsed(local, closed);
                 }
                 parent.locals.set(name, local);
             });
         }
     }
 
-    function markLoopCarriedLocalUsed(local: VarInfo) {
+    function markLoopCarriedLocalUsed(local: VarInfo, loopBlock?: StatementInfo) {
         if (!local.isUsed) {
             // avoid false positive if a local set in a loop isn't used
             const someParentLocal = findLocal(local.name);
             if (someParentLocal?.isUsed) {
+                local.isUsed = true;
+            } else if (loopBlock?.reads?.has(local.name.toLowerCase())) {
+                // Value is read on a later iteration (or earlier in the same body).
                 local.isUsed = true;
             }
         }
@@ -310,6 +319,12 @@ export function createVarLinter(
             } else {
                 local.isUsed = true;
                 verifyVarCasing(local, expr.name);
+                // Remember reads on the owning statement block so loop-carried
+                // reassignments are not flagged as unused (see markLoopCarriedLocalUsed).
+                if (!curr.reads) {
+                    curr.reads = new Set<string>();
+                }
+                curr.reads.add(name.toLowerCase());
             }
 
             if (local.isUnsafe && !findSafeLocal(name)) {
